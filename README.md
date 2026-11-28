@@ -87,3 +87,7 @@ If Totool saves you time, you can support development via [GitHub Sponsors](http
 
 Free code signing provided by [SignPath.io](https://signpath.io/), using a certificate by [SignPath Foundation](https://signpath.org/).
 - **Approvers:** [@srsoumyax11](https://github.com/srsoumyax11)
+
+## Privacy Policy
+
+Totool processes all files 100% locally on your Windows device. It does not collect, store, transmit, or share any files, metadata, personal information, or usage telemetry. Only the optional **Check for Updates** button in the Management Panel contacts the public GitHub Releases API (`api.github.com`) to check the latest version tag.

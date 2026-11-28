@@ -9,13 +9,13 @@
   IgnorableNamespaces="uap desktop4 rescap">
 
   <Identity
-    Name="Totool"
-    Publisher="CN=srsoumyax11"
-    Version="0.1.4.0" />
+    Name="SoumyaRanjanSahoo.Totool"
+    Publisher="CN=DD214846-8883-48DD-B6DD-3176476BBAA5"
+    Version="0.1.5.0" />
 
   <Properties>
     <DisplayName>Totool</DisplayName>
-    <PublisherDisplayName>srsoumyax11</PublisherDisplayName>
+    <PublisherDisplayName>Soumya Ranjan Sahoo</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
