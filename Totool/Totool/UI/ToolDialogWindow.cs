@@ -69,14 +69,35 @@ internal sealed class ToolDialogWindow : Window
             Margin = new Thickness(20),
         };
 
-        // Header
+        // Header with tortoise logo
         var totalBytes = inputPaths.Sum(p => File.Exists(p) ? new FileInfo(p).Length : 0L);
+        var headerRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 2),
+        };
+        var logoPngPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Square44x44Logo.scale-200.png");
+        if (File.Exists(logoPngPath))
+        {
+            headerRow.Children.Add(new Image
+            {
+                Source = new BitmapImage(new Uri(logoPngPath, UriKind.Absolute)),
+                Width = 26,
+                Height = 26,
+                Margin = new Thickness(0, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+
         var headerTitle = new TextBlock
         {
             Text = $"{tool.Category} › {tool.Name}",
             FontSize = 18,
             FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
         };
+        headerRow.Children.Add(headerTitle);
+
         var fileSummaryText = inputPaths.Count > 1
             ? $"{inputPaths.Count} files selected  •  {FormatBytes(totalBytes)} total"
             : $"{Path.GetFileName(_inputPath)}  •  {FormatBytes(totalBytes)}";
@@ -87,7 +108,7 @@ internal sealed class ToolDialogWindow : Window
             Margin = new Thickness(0, 2, 0, 14),
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        root.Children.Add(headerTitle);
+        root.Children.Add(headerRow);
         root.Children.Add(fileSummary);
 
         // Dynamic tool options (supporting GroupKey side-by-side rows and VisibleWhen)

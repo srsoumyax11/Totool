@@ -50,6 +50,14 @@ public sealed class TotoolExplorerCommand : IExplorerCommand
 
     public int GetIcon(IShellItemArray? psiItemArray, out string? ppszIcon)
     {
+        var dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? AppContext.BaseDirectory;
+        var icoPath = Path.Combine(dir, "Assets", "Totool.ico");
+        if (File.Exists(icoPath))
+        {
+            ppszIcon = icoPath;
+            return ShellHResult.S_OK;
+        }
+
         var exePath = GetHostExePath();
         ppszIcon = File.Exists(exePath) ? $"{exePath},0" : null;
         return ppszIcon is not null ? ShellHResult.S_OK : ShellHResult.E_NOTIMPL;
