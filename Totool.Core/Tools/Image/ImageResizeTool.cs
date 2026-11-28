@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Processing;
 using Totool.Core.Abstractions;
+using Windows.Graphics.Imaging;
 
 namespace Totool.Core.Tools.Image;
 
@@ -128,8 +127,9 @@ public sealed class ImageResizeTool : ITool, IToolPreview, IBatchTool
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.1);
 
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        ApplyResize(image, options);
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        var (targetW, targetH) = ResolveTargetDimensions(source.PixelWidth, source.PixelHeight, options);
+        using var resized = await ImageToolHelpers.TransformAsync(source, targetW, targetH, cancellationToken: cancellationToken).ConfigureAwait(false);
         progress?.Report(0.55);
 
         var ext = Path.GetExtension(outputPath);
@@ -138,10 +138,10 @@ public sealed class ImageResizeTool : ITool, IToolPreview, IBatchTool
             ext = Path.GetExtension(inputPath);
         }
 
-        var encoder = ImageToolHelpers.CreateEncoder(ext, 92);
+        var encoded = await ImageToolHelpers.EncodeAsync(resized, ext, 92, cancellationToken).ConfigureAwait(false);
         var outputBytes = await ToolOptionHelper.WriteAtomicAsync(
             outputPath,
-            stream => image.SaveAsync(stream, encoder, cancellationToken),
+            stream => stream.WriteAsync(encoded, cancellationToken).AsTask(),
             cancellationToken).ConfigureAwait(false);
 
         progress?.Report(1.0);
@@ -158,17 +158,16 @@ public sealed class ImageResizeTool : ITool, IToolPreview, IBatchTool
             return null;
         }
 
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        ApplyResize(image, options);
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        var (targetW, targetH) = ResolveTargetDimensions(source.PixelWidth, source.PixelHeight, options);
+        using var resized = await ImageToolHelpers.TransformAsync(source, targetW, targetH, cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        var encoder = ImageToolHelpers.CreateEncoder(Path.GetExtension(inputPath), 92);
-        using var ms = new MemoryStream();
-        await image.SaveAsync(ms, encoder, cancellationToken).ConfigureAwait(false);
-        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(image, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var encoded = await ImageToolHelpers.EncodeAsync(resized, Path.GetExtension(inputPath), 92, cancellationToken).ConfigureAwait(false);
+        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(resized, cancellationToken).ConfigureAwait(false);
 
         return new ToolPreviewResult
         {
-            SummaryText = $"{image.Width} × {image.Height} • Est. {ImageToolHelpers.FormatBytes(ms.Length)}",
+            SummaryText = $"{resized.PixelWidth} × {resized.PixelHeight} • Est. {ImageToolHelpers.FormatBytes(encoded.Length)}",
             PreviewImageBytes = thumbBytes,
         };
     }
@@ -185,43 +184,42 @@ public sealed class ImageResizeTool : ITool, IToolPreview, IBatchTool
         return preset is "50% (Half Size)" or "25% (Quarter Size)" or "Custom %";
     }
 
-    private static void ApplyResize(SixLabors.ImageSharp.Image image, IReadOnlyDictionary<string, object?> options)
+    private static (uint Width, uint Height) ResolveTargetDimensions(
+        int origW,
+        int origH,
+        IReadOnlyDictionary<string, object?> options)
     {
         if (IsCustomMode(options))
         {
-            var customWidth = Math.Max(1, ToolOptionHelper.GetInt(options, "maxWidth", image.Width));
-            var customHeight = Math.Max(1, ToolOptionHelper.GetInt(options, "maxHeight", image.Height));
+            var customW = Math.Max(1, ToolOptionHelper.GetInt(options, "maxWidth", origW));
+            var customH = Math.Max(1, ToolOptionHelper.GetInt(options, "maxHeight", origH));
             var keepAspect = ToolOptionHelper.GetBool(options, "keepAspect", true);
-
-            image.Mutate(ctx => ctx.Resize(new ResizeOptions
+            if (!keepAspect)
             {
-                Mode = keepAspect ? ResizeMode.Max : ResizeMode.Stretch,
-                Size = new Size(customWidth, customHeight),
-            }));
-            return;
+                return ((uint)customW, (uint)customH);
+            }
+
+            var scale = Math.Min(customW / (double)origW, customH / (double)origH);
+            return ((uint)Math.Max(1, Math.Round(origW * scale)), (uint)Math.Max(1, Math.Round(origH * scale)));
         }
 
         var preset = ToolOptionHelper.GetString(options, "preset", "50% (Half Size)");
         if (IsPercentagePreset(options))
         {
             var pct = Math.Clamp(ToolOptionHelper.GetInt(options, "scalePercent", 50), 10, 200);
-            var w = Math.Max(1, (int)Math.Round(image.Width * (pct / 100.0)));
-            var h = Math.Max(1, (int)Math.Round(image.Height * (pct / 100.0)));
-            image.Mutate(ctx => ctx.Resize(w, h));
-            return;
+            var w = Math.Max(1, (int)Math.Round(origW * (pct / 100.0)));
+            var h = Math.Max(1, (int)Math.Round(origH * (pct / 100.0)));
+            return ((uint)w, (uint)h);
         }
 
         var maxDim = preset switch
         {
-            "Max 1920px (1080p)" => 1920,
-            "Max 1280px (720p)" => 1280,
-            _ => 800,
+            "Max 1920px (1080p)" => 1920.0,
+            "Max 1280px (720p)" => 1280.0,
+            _ => 800.0,
         };
 
-        image.Mutate(ctx => ctx.Resize(new ResizeOptions
-        {
-            Mode = ResizeMode.Max,
-            Size = new Size(maxDim, maxDim),
-        }));
+        var fitScale = Math.Min(1.0, Math.Min(maxDim / origW, maxDim / origH));
+        return ((uint)Math.Max(1, Math.Round(origW * fitScale)), (uint)Math.Max(1, Math.Round(origH * fitScale)));
     }
 }

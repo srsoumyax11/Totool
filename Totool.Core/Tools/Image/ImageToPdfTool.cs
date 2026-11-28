@@ -6,8 +6,6 @@ using System.Threading.Tasks;
 using PdfSharp;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
 using Totool.Core.Abstractions;
 
 namespace Totool.Core.Tools.Image;
@@ -106,20 +104,11 @@ public sealed class ImageToPdfTool : ITool, IToolPreview, IBatchTool
 
             originalBytes += new FileInfo(inputPath).Length;
 
-            using var img = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-            using var imgBuffer = new MemoryStream();
-            if (lossless)
-            {
-                await img.SaveAsPngAsync(imgBuffer, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await img.SaveAsJpegAsync(imgBuffer, new JpegEncoder { Quality = 85 }, cancellationToken).ConfigureAwait(false);
-            }
-            var encodedBytes = imgBuffer.ToArray();
+            using var img = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+            var encodedBytes = await ImageToolHelpers.EncodeAsync(img, lossless ? ".png" : ".jpg", 85, cancellationToken).ConfigureAwait(false);
 
             var page = document.AddPage();
-            ConfigurePageSize(page, pageSizeChoice, img.Width, img.Height, marginPt);
+            ConfigurePageSize(page, pageSizeChoice, img.PixelWidth, img.PixelHeight, marginPt);
 
             using (var gfx = XGraphics.FromPdfPage(page))
             using (var imageStream = new MemoryStream(encodedBytes, 0, encodedBytes.Length, writable: false, publiclyVisible: true))
@@ -128,9 +117,9 @@ public sealed class ImageToPdfTool : ITool, IToolPreview, IBatchTool
                 var availW = Math.Max(1, page.Width.Point - marginPt * 2);
                 var availH = Math.Max(1, page.Height.Point - marginPt * 2);
 
-                var scale = Math.Min(availW / img.Width, availH / img.Height);
-                var drawW = img.Width * scale;
-                var drawH = img.Height * scale;
+                var scale = Math.Min(availW / img.PixelWidth, availH / img.PixelHeight);
+                var drawW = img.PixelWidth * scale;
+                var drawH = img.PixelHeight * scale;
                 var x = (page.Width.Point - drawW) / 2.0;
                 var y = (page.Height.Point - drawH) / 2.0;
 
@@ -163,59 +152,77 @@ public sealed class ImageToPdfTool : ITool, IToolPreview, IBatchTool
             return null;
         }
 
-        var pageSizeChoice = ToolOptionHelper.GetString(options, "pageSize", "Fit to Image");
-        var marginChoice = ToolOptionHelper.GetString(options, "margin", "None (0 pt)");
         var lossless = ToolOptionHelper.GetString(options, "compression", "Balanced (Smaller PDF)")
             .StartsWith("Lossless", StringComparison.OrdinalIgnoreCase);
 
-        using var img = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        using var ms = new MemoryStream();
-        if (lossless)
-        {
-            await img.SaveAsPngAsync(ms, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await img.SaveAsJpegAsync(ms, new JpegEncoder { Quality = 85 }, cancellationToken).ConfigureAwait(false);
-        }
+        using var img = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        var encoded = await ImageToolHelpers.EncodeAsync(img, lossless ? ".png" : ".jpg", 85, cancellationToken).ConfigureAwait(false);
 
-        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(img, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ToolPreviewResult
         {
-            SummaryText = $"Est. {ImageToolHelpers.FormatBytes(ms.Length)}",
-            PreviewImageBytes = thumbBytes,
+            SummaryText = $"1 page • Est. {ImageToolHelpers.FormatBytes(encoded.Length + 2048)}",
         };
     }
 
-    private static double ResolveMargin(string marginChoice) =>
-        marginChoice switch
+    public async Task<ToolPreviewResult?> GenerateBatchPreviewAsync(
+        IReadOnlyList<string> inputPaths,
+        IReadOnlyDictionary<string, object?> options,
+        CancellationToken cancellationToken = default)
+    {
+        if (inputPaths.Count == 0)
+        {
+            return null;
+        }
+
+        var lossless = ToolOptionHelper.GetString(options, "compression", "Balanced (Smaller PDF)")
+            .StartsWith("Lossless", StringComparison.OrdinalIgnoreCase);
+
+        long totalEst = 2048;
+        foreach (var path in inputPaths)
+        {
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+            using var img = await ImageToolHelpers.LoadSoftwareBitmapAsync(path, cancellationToken).ConfigureAwait(false);
+            var encoded = await ImageToolHelpers.EncodeAsync(img, lossless ? ".png" : ".jpg", 85, cancellationToken).ConfigureAwait(false);
+            totalEst += encoded.Length;
+        }
+
+        return new ToolPreviewResult
+        {
+            SummaryText = $"{inputPaths.Count} pages • Est. {ImageToolHelpers.FormatBytes(totalEst)}",
+        };
+    }
+
+    private static double ResolveMargin(string choice) =>
+        choice switch
         {
             "Small (20 pt)" => 20.0,
             "Medium (40 pt)" => 40.0,
             _ => 0.0,
         };
 
-    private static void ConfigurePageSize(PdfPage page, string pageSizeChoice, int imgW, int imgH, double marginPt)
+    private static void ConfigurePageSize(PdfPage page, string choice, int imgW, int imgH, double marginPt)
     {
-        if (pageSizeChoice == "Fit to Image")
+        switch (choice)
         {
-            page.Width = XUnit.FromPoint(imgW * 72.0 / 96.0 + marginPt * 2);
-            page.Height = XUnit.FromPoint(imgH * 72.0 / 96.0 + marginPt * 2);
-        }
-        else if (pageSizeChoice == "A4 Landscape")
-        {
-            page.Size = PageSize.A4;
-            page.Orientation = PageOrientation.Landscape;
-        }
-        else if (pageSizeChoice == "Letter Portrait")
-        {
-            page.Size = PageSize.Letter;
-            page.Orientation = PageOrientation.Portrait;
-        }
-        else
-        {
-            page.Size = PageSize.A4;
-            page.Orientation = PageOrientation.Portrait;
+            case "A4 Portrait":
+                page.Size = PageSize.A4;
+                page.Orientation = PageOrientation.Portrait;
+                break;
+            case "A4 Landscape":
+                page.Size = PageSize.A4;
+                page.Orientation = PageOrientation.Landscape;
+                break;
+            case "Letter Portrait":
+                page.Size = PageSize.Letter;
+                page.Orientation = PageOrientation.Portrait;
+                break;
+            default:
+                page.Width = XUnit.FromPoint(imgW * 0.75 + marginPt * 2);
+                page.Height = XUnit.FromPoint(imgH * 0.75 + marginPt * 2);
+                break;
         }
     }
 }

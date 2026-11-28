@@ -14,7 +14,7 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
     public string Id => ToolId;
     public string Category => "Image";
     public string Name => "Convert Format";
-    public string Description => "Convert image to PNG, JPEG, WebP, or GIF.";
+    public string Description => "Convert image to PNG, JPEG, BMP, TIFF, or GIF.";
     public bool CombinesToSingleFile => false;
 
     public IReadOnlyList<string> SupportedExtensions => ImageToolHelpers.SupportedExtensions;
@@ -27,7 +27,7 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             Label = "Target Format",
             Kind = ToolOptionKind.Dropdown,
             DefaultValue = "PNG",
-            Choices = ["PNG", "JPEG", "WebP", "GIF"],
+            Choices = ["PNG", "JPEG", "BMP", "TIFF", "GIF"],
         },
         new()
         {
@@ -38,11 +38,7 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             Min = 10,
             Max = 100,
             Step = 5,
-            VisibleWhen = opts =>
-            {
-                var fmt = ToolOptionHelper.GetString(opts, "format", "PNG");
-                return fmt is "JPEG" or "WebP";
-            },
+            VisibleWhen = opts => ToolOptionHelper.GetString(opts, "format", "PNG") == "JPEG",
         },
         new()
         {
@@ -86,25 +82,19 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
 
         var formatChoice = ToolOptionHelper.GetString(options, "format", "PNG");
         var quality = Math.Clamp(ToolOptionHelper.GetInt(options, "quality", 90), 10, 100);
-        var stripMetadata = ToolOptionHelper.GetBool(options, "stripMetadata", false);
 
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.1);
 
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        using var image = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
         progress?.Report(0.45);
 
-        if (stripMetadata)
-        {
-            ImageToolHelpers.StripMetadata(image);
-        }
-
         var targetExt = ImageToolHelpers.ResolveOutputExtension(inputPath, formatChoice);
-        var encoder = ImageToolHelpers.CreateEncoder(targetExt, quality);
+        var encoded = await ImageToolHelpers.EncodeAsync(image, targetExt, quality, cancellationToken).ConfigureAwait(false);
 
         var outputBytes = await ToolOptionHelper.WriteAtomicAsync(
             outputPath,
-            stream => image.SaveAsync(stream, encoder, cancellationToken),
+            stream => stream.WriteAsync(encoded, cancellationToken).AsTask(),
             cancellationToken).ConfigureAwait(false);
 
         progress?.Report(1.0);
@@ -123,23 +113,17 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
 
         var formatChoice = ToolOptionHelper.GetString(options, "format", "PNG");
         var quality = Math.Clamp(ToolOptionHelper.GetInt(options, "quality", 90), 10, 100);
-        var stripMetadata = ToolOptionHelper.GetBool(options, "stripMetadata", false);
-
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        if (stripMetadata)
-        {
-            ImageToolHelpers.StripMetadata(image);
-        }
-
         var targetExt = ImageToolHelpers.ResolveOutputExtension(inputPath, formatChoice);
-        var encoder = ImageToolHelpers.CreateEncoder(targetExt, quality);
-        using var ms = new MemoryStream();
-        await image.SaveAsync(ms, encoder, cancellationToken).ConfigureAwait(false);
-        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(image, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        using var image = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        var encoded = await ImageToolHelpers.EncodeAsync(image, targetExt, quality, cancellationToken).ConfigureAwait(false);
+
+        using var decodedPreview = await ImageToolHelpers.LoadSoftwareBitmapAsync(encoded, cancellationToken).ConfigureAwait(false);
+        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(decodedPreview, cancellationToken).ConfigureAwait(false);
 
         return new ToolPreviewResult
         {
-            SummaryText = $"Est. {ImageToolHelpers.FormatBytes(ms.Length)}",
+            SummaryText = $"{formatChoice} • Est. {ImageToolHelpers.FormatBytes(encoded.Length)}",
             PreviewImageBytes = thumbBytes,
         };
     }

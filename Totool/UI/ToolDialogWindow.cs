@@ -23,7 +23,7 @@ namespace Totool.UI;
 /// Compact, Fluent-themed settings-and-save dialog dynamically generated from an <see cref="ITool"/>'s
 /// <see cref="ToolOptionDescriptor"/> metadata.
 /// </summary>
-internal sealed class ToolDialogWindow : Window
+internal sealed class ToolDialogWindow : Window, IDisposable
 {
     private readonly ITool _tool;
     private readonly List<string> _inputPaths;
@@ -978,6 +978,22 @@ internal sealed class ToolDialogWindow : Window
         return container;
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        Dispose();
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+        _previewCts = null;
+    }
+
     private void AttachImageResizeAspectSync()
     {
         if (!string.Equals(_tool.Id, "image.resize", StringComparison.OrdinalIgnoreCase)
@@ -997,11 +1013,13 @@ internal sealed class ToolDialogWindow : Window
         {
             try
             {
-                var info = await SixLabors.ImageSharp.Image.IdentifyAsync(_inputPath);
-                if (info is not null && info.Width > 0 && info.Height > 0)
+                await using var fs = new FileStream(_inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var ras = fs.AsRandomAccessStream();
+                var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(ras);
+                if (decoder.PixelWidth > 0 && decoder.PixelHeight > 0)
                 {
-                    origW = info.Width;
-                    origH = info.Height;
+                    origW = (int)decoder.PixelWidth;
+                    origH = (int)decoder.PixelHeight;
                     isSyncing = true;
                     widthBox.Text = origW.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     heightBox.Text = origH.ToString(System.Globalization.CultureInfo.InvariantCulture);

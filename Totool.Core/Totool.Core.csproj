@@ -9,7 +9,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SixLabors.ImageSharp" />
     <PackageReference Include="PDFsharp" />
   </ItemGroup>
 </Project>

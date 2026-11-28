@@ -1,3 +1,4 @@
+#pragma warning disable CA1707, CA1712, CA1716
 using System;
 using System.Runtime.InteropServices;
 

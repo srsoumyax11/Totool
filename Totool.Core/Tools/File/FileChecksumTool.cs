@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -90,7 +91,7 @@ public sealed class FileChecksumTool : IChecksumInspector
             new ChecksumEntry { Algorithm = "SHA-512", Value = Convert.ToHexStringLower(sha512.GetHashAndReset()) },
             new ChecksumEntry { Algorithm = "SHA-1", Value = Convert.ToHexStringLower(sha1.GetHashAndReset()) },
             new ChecksumEntry { Algorithm = "MD5", Value = Convert.ToHexStringLower(md5.GetHashAndReset()) },
-            new ChecksumEntry { Algorithm = "CRC32", Value = crc.ToString("x8") },
+            new ChecksumEntry { Algorithm = "CRC32", Value = crc.ToString("x8", CultureInfo.InvariantCulture) },
         ];
     }
 
@@ -110,13 +111,13 @@ public sealed class FileChecksumTool : IChecksumInspector
         var entries = await ComputeChecksumsAsync(inputPath, progress, cancellationToken).ConfigureAwait(false);
 
         var sb = new StringBuilder();
-        sb.AppendLine($"File: {fileInfo.Name}");
-        sb.AppendLine($"Size: {fileInfo.Length:N0} bytes");
-        sb.AppendLine($"Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"File: {fileInfo.Name}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Size: {fileInfo.Length:N0} bytes");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
         sb.AppendLine();
         foreach (var entry in entries)
         {
-            sb.AppendLine($"{entry.Algorithm,-8}: {entry.Value}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{entry.Algorithm,-8}: {entry.Value}");
         }
 
         var bytes = Encoding.UTF8.GetBytes(sb.ToString());

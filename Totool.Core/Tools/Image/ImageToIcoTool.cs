@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
 using Totool.Core.Abstractions;
+using Windows.Graphics.Imaging;
 
 namespace Totool.Core.Tools.Image;
 
@@ -77,7 +76,7 @@ public sealed class ImageToIcoTool : ITool, IToolPreview, IBatchTool
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.15);
 
-        using var source = await SixLabors.ImageSharp.Image.LoadAsync<Rgba32>(inputPath, cancellationToken).ConfigureAwait(false);
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
         var icoBytes = await BuildIcoBytesAsync(source, sizes, cropSquare, cancellationToken).ConfigureAwait(false);
         progress?.Report(0.75);
 
@@ -113,11 +112,11 @@ public sealed class ImageToIcoTool : ITool, IToolPreview, IBatchTool
         var sizes = ResolveSizes(sizesChoice);
         var cropSquare = fitChoice.StartsWith("Center Crop", StringComparison.OrdinalIgnoreCase);
 
-        using var source = await SixLabors.ImageSharp.Image.LoadAsync<Rgba32>(inputPath, cancellationToken).ConfigureAwait(false);
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
         var icoBytes = await BuildIcoBytesAsync(source, sizes, cropSquare, cancellationToken).ConfigureAwait(false);
 
-        using var square = CreateSquareVariant(source, Math.Min(256, Math.Max(source.Width, source.Height)), cropSquare);
-        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(square, cancellationToken: cancellationToken).ConfigureAwait(false);
+        using var square = await CreateSquareVariantAsync(source, Math.Min(256, Math.Max(source.PixelWidth, source.PixelHeight)), cropSquare, cancellationToken).ConfigureAwait(false);
+        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(square, cancellationToken).ConfigureAwait(false);
 
         return new ToolPreviewResult
         {
@@ -134,19 +133,64 @@ public sealed class ImageToIcoTool : ITool, IToolPreview, IBatchTool
             _ => [16, 32, 48, 256],
         };
 
-    private static Image<Rgba32> CreateSquareVariant(Image<Rgba32> source, int size, bool cropSquare)
+    private static async Task<SoftwareBitmap> CreateSquareVariantAsync(
+        SoftwareBitmap source,
+        int size,
+        bool cropSquare,
+        CancellationToken cancellationToken)
     {
-        var mode = cropSquare ? ResizeMode.Crop : ResizeMode.Pad;
-        return source.Clone(ctx => ctx.Resize(new ResizeOptions
+        var w = source.PixelWidth;
+        var h = source.PixelHeight;
+
+        if (cropSquare)
         {
-            Size = new Size(size, size),
-            Mode = mode,
-            PadColor = Color.Transparent,
-        }));
+            var side = Math.Min(w, h);
+            var x = (uint)((w - side) / 2);
+            var y = (uint)((h - side) / 2);
+            using var cropped = await ImageToolHelpers.TransformAsync(
+                source,
+                bounds: new BitmapBounds { X = x, Y = y, Width = (uint)side, Height = (uint)side },
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            return await ImageToolHelpers.TransformAsync(cropped, (uint)size, (uint)size, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        // Pad transparent to square
+        var scale = Math.Min(size / (double)w, size / (double)h);
+        var scaledW = Math.Max(1, (int)Math.Round(w * scale));
+        var scaledH = Math.Max(1, (int)Math.Round(h * scale));
+        using var resized = await ImageToolHelpers.TransformAsync(source, (uint)scaledW, (uint)scaledH, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        if (scaledW == size && scaledH == size)
+        {
+            return SoftwareBitmap.Copy(resized);
+        }
+
+        var srcPixels = new byte[4 * scaledW * scaledH];
+        resized.CopyToBuffer(srcPixels.AsBuffer());
+        var dstPixels = new byte[4 * size * size];
+        var offsetX = (size - scaledW) / 2;
+        var offsetY = (size - scaledH) / 2;
+
+        for (var row = 0; row < scaledH; row++)
+        {
+            Buffer.BlockCopy(
+                srcPixels,
+                row * scaledW * 4,
+                dstPixels,
+                ((offsetY + row) * size + offsetX) * 4,
+                scaledW * 4);
+        }
+
+        return SoftwareBitmap.CreateCopyFromBuffer(
+            dstPixels.AsBuffer(),
+            BitmapPixelFormat.Bgra8,
+            size,
+            size,
+            BitmapAlphaMode.Premultiplied);
     }
 
     private static async Task<byte[]> BuildIcoBytesAsync(
-        Image<Rgba32> source,
+        SoftwareBitmap source,
         int[] sizes,
         bool cropSquare,
         CancellationToken cancellationToken)
@@ -154,10 +198,9 @@ public sealed class ImageToIcoTool : ITool, IToolPreview, IBatchTool
         var pngEntries = new List<(int Size, byte[] Bytes)>(sizes.Length);
         foreach (var size in sizes)
         {
-            using var resized = CreateSquareVariant(source, size, cropSquare);
-            using var ms = new MemoryStream();
-            await resized.SaveAsPngAsync(ms, cancellationToken).ConfigureAwait(false);
-            pngEntries.Add((size, ms.ToArray()));
+            using var resized = await CreateSquareVariantAsync(source, size, cropSquare, cancellationToken).ConfigureAwait(false);
+            var bytes = await ImageToolHelpers.EncodeAsync(resized, ".png", 90, cancellationToken).ConfigureAwait(false);
+            pngEntries.Add((size, bytes));
         }
 
         using var ico = new MemoryStream();

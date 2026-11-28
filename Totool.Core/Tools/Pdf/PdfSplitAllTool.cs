@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -120,13 +121,13 @@ public sealed class PdfSplitAllTool : ITool, IToolPreview
     {
         using var input = PdfReader.Open(inputPath, PdfDocumentOpenMode.Import);
         var pageCount = input.PageCount;
-        var width = Math.Max(3, pageCount.ToString().Length);
+        var width = Math.Max(3, pageCount.ToString(CultureInfo.InvariantCulture).Length);
         long totalOut = 0;
 
         for (var i = 0; i < pageCount; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var pageFile = Path.Combine(outputFolder, $"{stem}_page_{(i + 1).ToString().PadLeft(width, '0')}.pdf");
+            var pageFile = Path.Combine(outputFolder, $"{stem}_page_{(i + 1).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0')}.pdf");
             using var single = new SharpPdfDocument();
             single.AddPage(input.Pages[i]);
             single.Save(pageFile);
@@ -153,7 +154,7 @@ public sealed class PdfSplitAllTool : ITool, IToolPreview
         var storageFile = await StorageFile.GetFileFromPathAsync(inputPath);
         var pdfDoc = await WinPdfDocument.LoadFromFileAsync(storageFile);
         var pageCount = (int)pdfDoc.PageCount;
-        var width = Math.Max(3, pageCount.ToString().Length);
+        var width = Math.Max(3, pageCount.ToString(CultureInfo.InvariantCulture).Length);
         var ext = isJpeg ? ".jpg" : ".png";
         var encoderId = isJpeg ? BitmapEncoder.JpegEncoderId : BitmapEncoder.PngEncoderId;
         var scale = dpi / 96.0;
@@ -172,7 +173,7 @@ public sealed class PdfSplitAllTool : ITool, IToolPreview
                 BitmapEncoderId = encoderId,
             };
 
-            var pageFile = Path.Combine(outputFolder, $"{stem}_page_{(i + 1).ToString().PadLeft(width, '0')}{ext}");
+            var pageFile = Path.Combine(outputFolder, $"{stem}_page_{(i + 1).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0')}{ext}");
             await using (var fs = new FileStream(pageFile, FileMode.Create, FileAccess.Write, FileShare.None))
             using (var ras = fs.AsRandomAccessStream())
             {

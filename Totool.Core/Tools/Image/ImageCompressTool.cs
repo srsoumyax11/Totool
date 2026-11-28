@@ -4,8 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using SixLabors.ImageSharp.Processing;
 using Totool.Core.Abstractions;
+using Windows.Graphics.Imaging;
 
 namespace Totool.Core.Tools.Image;
 
@@ -132,24 +132,16 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         }
 
         progress?.Report(0.1);
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        if (ToolOptionHelper.GetBool(options, "stripMetadata", true))
-        {
-            ImageToolHelpers.StripMetadata(image);
-        }
-
+        using var image = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
         progress?.Report(0.35);
+
         var targetExt = ImageToolHelpers.ResolveOutputExtension(inputPath, "Keep Original");
 
         byte[]? encodedBytes = null;
         if (isTargetMode)
         {
             TryResolveTargetBytes(options, out targetBytes);
-            if (originalBytes <= targetBytes)
-            {
-                encodedBytes = null; // Already under target; keep original bytes.
-            }
-            else
+            if (originalBytes > targetBytes)
             {
                 encodedBytes = await EncodeToTargetSizeAsync(image, targetExt, targetBytes, cancellationToken).ConfigureAwait(false);
             }
@@ -157,7 +149,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         else
         {
             var quality = ResolveQuality(options);
-            encodedBytes = await EncodeOnceAsync(image, targetExt, quality, cancellationToken).ConfigureAwait(false);
+            encodedBytes = await ImageToolHelpers.EncodeAsync(image, targetExt, quality, cancellationToken).ConfigureAwait(false);
         }
 
         progress?.Report(0.8);
@@ -211,12 +203,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             return new ToolPreviewResult { SummaryText = "Enter a valid target size (> 0)" };
         }
 
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        if (ToolOptionHelper.GetBool(options, "stripMetadata", true))
-        {
-            ImageToolHelpers.StripMetadata(image);
-        }
-
+        using var image = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
         var targetExt = ImageToolHelpers.ResolveOutputExtension(inputPath, "Keep Original");
 
         byte[] encodedBytes;
@@ -241,7 +228,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         else
         {
             var quality = ResolveQuality(options);
-            encodedBytes = await EncodeOnceAsync(image, targetExt, quality, cancellationToken).ConfigureAwait(false);
+            encodedBytes = await ImageToolHelpers.EncodeAsync(image, targetExt, quality, cancellationToken).ConfigureAwait(false);
             var estBytes = encodedBytes.Length;
             var pct = originalBytes > 0 ? (1.0 - (double)estBytes / originalBytes) * 100.0 : 0.0;
             summary = estBytes >= originalBytes
@@ -249,9 +236,8 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
                 : $"Est. {ImageToolHelpers.FormatBytes(estBytes)} ({pct:F0}% smaller)";
         }
 
-        using var decodedStream = new MemoryStream(encodedBytes, writable: false);
-        using var decodedPreview = await SixLabors.ImageSharp.Image.LoadAsync(decodedStream, cancellationToken).ConfigureAwait(false);
-        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(decodedPreview, cancellationToken: cancellationToken).ConfigureAwait(false);
+        using var decodedPreview = await ImageToolHelpers.LoadSoftwareBitmapAsync(encodedBytes, cancellationToken).ConfigureAwait(false);
+        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(decodedPreview, cancellationToken).ConfigureAwait(false);
 
         return new ToolPreviewResult
         {
@@ -260,25 +246,12 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         };
     }
 
-    private static async Task<byte[]> EncodeOnceAsync(
-        SixLabors.ImageSharp.Image image,
-        string targetExt,
-        int quality,
-        CancellationToken cancellationToken)
-    {
-        var encoder = ImageToolHelpers.CreateEncoder(targetExt, quality, quantizePng: true);
-        using var ms = new MemoryStream();
-        await image.SaveAsync(ms, encoder, cancellationToken).ConfigureAwait(false);
-        return ms.ToArray();
-    }
-
     private static async Task<byte[]> EncodeToTargetSizeAsync(
-        SixLabors.ImageSharp.Image image,
+        SoftwareBitmap image,
         string targetExt,
         long targetBytes,
         CancellationToken cancellationToken)
     {
-        // Phase 1: Binary search highest quality (10..95) that fits within targetBytes.
         int low = 10, high = 95;
         byte[]? bestUnder = null;
         byte[]? smallestOverall = null;
@@ -287,7 +260,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         {
             cancellationToken.ThrowIfCancellationRequested();
             var mid = (low + high) / 2;
-            var candidate = await EncodeOnceAsync(image, targetExt, mid, cancellationToken).ConfigureAwait(false);
+            var candidate = await ImageToolHelpers.EncodeAsync(image, targetExt, mid, cancellationToken).ConfigureAwait(false);
 
             if (smallestOverall is null || candidate.Length < smallestOverall.Length)
             {
@@ -310,7 +283,6 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             return bestUnder;
         }
 
-        // Phase 2: If even quality=10 exceeds targetBytes, scale dimensions down iteratively.
         var currentBytes = smallestOverall!.Length;
         double scale = 1.0;
 
@@ -320,12 +292,12 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             var ratio = Math.Sqrt(targetBytes / (double)Math.Max(1, currentBytes)) * 0.90;
             scale *= Math.Clamp(ratio, 0.25, 0.85);
 
-            var newWidth = Math.Max(16, (int)Math.Round(image.Width * scale));
-            var newHeight = Math.Max(16, (int)Math.Round(image.Height * scale));
+            var newWidth = (uint)Math.Max(16, (int)Math.Round(image.PixelWidth * scale));
+            var newHeight = (uint)Math.Max(16, (int)Math.Round(image.PixelHeight * scale));
 
-            using var resized = image.Clone(ctx => ctx.Resize(newWidth, newHeight));
+            using var resized = await ImageToolHelpers.TransformAsync(image, newWidth, newHeight, cancellationToken: cancellationToken).ConfigureAwait(false);
             var qualityForScale = attempt == 0 ? 55 : attempt == 1 ? 35 : 18;
-            var candidate = await EncodeOnceAsync(resized, targetExt, qualityForScale, cancellationToken).ConfigureAwait(false);
+            var candidate = await ImageToolHelpers.EncodeAsync(resized, targetExt, qualityForScale, cancellationToken).ConfigureAwait(false);
 
             if (candidate.Length < smallestOverall.Length)
             {

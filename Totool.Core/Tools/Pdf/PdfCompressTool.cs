@@ -6,11 +6,9 @@ using System.Threading.Tasks;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.Advanced;
 using PdfSharp.Pdf.IO;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Processing;
 using Totool.Core.Abstractions;
 using Totool.Core.Tools.Image;
+using Windows.Graphics.Imaging;
 
 namespace Totool.Core.Tools.Pdf;
 
@@ -214,36 +212,47 @@ public sealed class PdfCompressTool : ITool, IToolPreview, IBatchTool
 
             try
             {
-                using var image = SixLabors.ImageSharp.Image.Load(rawBytes);
-                if (image.Width > maxDimension || image.Height > maxDimension)
+                using var loaded = ImageToolHelpers.LoadSoftwareBitmapAsync(rawBytes).GetAwaiter().GetResult();
+                SoftwareBitmap working = loaded;
+                SoftwareBitmap? resized = null;
+                SoftwareBitmap? grayed = null;
+
+                try
                 {
-                    image.Mutate(ctx => ctx.Resize(new ResizeOptions
+                    if (working.PixelWidth > maxDimension || working.PixelHeight > maxDimension)
                     {
-                        Mode = ResizeMode.Max,
-                        Size = new Size(maxDimension, maxDimension),
-                    }));
-                }
+                        var scale = Math.Min(maxDimension / (double)working.PixelWidth, maxDimension / (double)working.PixelHeight);
+                        resized = ImageToolHelpers.TransformAsync(
+                            working,
+                            (uint)Math.Max(1, Math.Round(working.PixelWidth * scale)),
+                            (uint)Math.Max(1, Math.Round(working.PixelHeight * scale))).GetAwaiter().GetResult();
+                        working = resized;
+                    }
 
-                if (grayscale)
-                {
-                    image.Mutate(ctx => ctx.Grayscale());
-                }
-
-                using var ms = new MemoryStream();
-                image.SaveAsJpeg(ms, new JpegEncoder { Quality = jpegQuality });
-                var reencoded = ms.ToArray();
-
-                if (reencoded.Length < rawBytes.Length)
-                {
-                    dict.Stream.Value = reencoded;
-                    dict.Elements.SetInteger("/Width", image.Width);
-                    dict.Elements.SetInteger("/Height", image.Height);
-                    dict.Elements.SetInteger("/Length", reencoded.Length);
-                    dict.Elements.SetName("/Filter", "/DCTDecode");
                     if (grayscale)
                     {
-                        dict.Elements.SetName("/ColorSpace", "/DeviceGray");
+                        grayed = ImageToolHelpers.ToGrayscale(working);
+                        working = grayed;
                     }
+
+                    var reencoded = ImageToolHelpers.EncodeAsync(working, ".jpg", jpegQuality).GetAwaiter().GetResult();
+                    if (reencoded.Length < rawBytes.Length)
+                    {
+                        dict.Stream.Value = reencoded;
+                        dict.Elements.SetInteger("/Width", working.PixelWidth);
+                        dict.Elements.SetInteger("/Height", working.PixelHeight);
+                        dict.Elements.SetInteger("/Length", reencoded.Length);
+                        dict.Elements.SetName("/Filter", "/DCTDecode");
+                        if (grayscale)
+                        {
+                            dict.Elements.SetName("/ColorSpace", "/DeviceGray");
+                        }
+                    }
+                }
+                finally
+                {
+                    grayed?.Dispose();
+                    resized?.Dispose();
                 }
             }
             catch

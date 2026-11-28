@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Processing;
 using Totool.Core.Abstractions;
+using Windows.Graphics.Imaging;
 
 namespace Totool.Core.Tools.Image;
 
@@ -79,8 +78,8 @@ public sealed class ImageTransformTool : ITool, IToolPreview, IBatchTool
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.15);
 
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        ApplyTransforms(image, actions);
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        using var transformed = await ApplyTransformsAsync(source, actions, cancellationToken).ConfigureAwait(false);
         progress?.Report(0.6);
 
         var ext = Path.GetExtension(outputPath);
@@ -89,10 +88,10 @@ public sealed class ImageTransformTool : ITool, IToolPreview, IBatchTool
             ext = Path.GetExtension(inputPath);
         }
 
-        var encoder = ImageToolHelpers.CreateEncoder(ext, 95);
+        var encoded = await ImageToolHelpers.EncodeAsync(transformed, ext, 95, cancellationToken).ConfigureAwait(false);
         var outputBytes = await ToolOptionHelper.WriteAtomicAsync(
             outputPath,
-            stream => image.SaveAsync(stream, encoder, cancellationToken),
+            stream => stream.WriteAsync(encoded, cancellationToken).AsTask(),
             cancellationToken).ConfigureAwait(false);
 
         progress?.Report(1.0);
@@ -110,26 +109,39 @@ public sealed class ImageTransformTool : ITool, IToolPreview, IBatchTool
         }
 
         var actions = ParseActions(options);
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        image.Mutate(ctx =>
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+
+        SoftwareBitmap working = source;
+        SoftwareBitmap? downscaled = null;
+        if (source.PixelWidth > 420 || source.PixelHeight > 420)
         {
-            if (image.Width > 420 || image.Height > 420)
+            var scale = Math.Min(420.0 / source.PixelWidth, 420.0 / source.PixelHeight);
+            downscaled = await ImageToolHelpers.TransformAsync(
+                source,
+                (uint)Math.Max(1, Math.Round(source.PixelWidth * scale)),
+                (uint)Math.Max(1, Math.Round(source.PixelHeight * scale)),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            working = downscaled;
+        }
+
+        try
+        {
+            using var transformed = await ApplyTransformsAsync(working, actions, cancellationToken).ConfigureAwait(false);
+            var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(transformed, cancellationToken).ConfigureAwait(false);
+            var summary = actions.Length == 0
+                ? "Original orientation — click a button above"
+                : string.Join(" → ", actions);
+
+            return new ToolPreviewResult
             {
-                ctx.Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new Size(420, 420) });
-            }
-        });
-        ApplyTransforms(image, actions);
-
-        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(image, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var summary = actions.Length == 0
-            ? "Original orientation — click a button above"
-            : string.Join(" → ", actions);
-
-        return new ToolPreviewResult
+                SummaryText = summary,
+                PreviewImageBytes = thumbBytes,
+            };
+        }
+        finally
         {
-            SummaryText = summary,
-            PreviewImageBytes = thumbBytes,
-        };
+            downscaled?.Dispose();
+        }
     }
 
     private static string[] ParseActions(IReadOnlyDictionary<string, object?> options)
@@ -140,33 +152,31 @@ public sealed class ImageTransformTool : ITool, IToolPreview, IBatchTool
             : raw.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    private static void ApplyTransforms(SixLabors.ImageSharp.Image image, string[] actions)
+    private static async Task<SoftwareBitmap> ApplyTransformsAsync(
+        SoftwareBitmap source,
+        string[] actions,
+        CancellationToken cancellationToken)
     {
-        if (actions.Length == 0)
+        SoftwareBitmap current = await ImageToolHelpers.TransformAsync(source, cancellationToken: cancellationToken).ConfigureAwait(false);
+        foreach (var action in actions)
         {
-            return;
-        }
-
-        image.Mutate(ctx =>
-        {
-            foreach (var action in actions)
+            cancellationToken.ThrowIfCancellationRequested();
+            var (rot, flip) = action switch
             {
-                switch (action)
-                {
-                    case RotateLeft:
-                        ctx.Rotate(RotateMode.Rotate270);
-                        break;
-                    case RotateRight:
-                        ctx.Rotate(RotateMode.Rotate90);
-                        break;
-                    case FlipHorizontal:
-                        ctx.Flip(FlipMode.Horizontal);
-                        break;
-                    case FlipVertical:
-                        ctx.Flip(FlipMode.Vertical);
-                        break;
-                }
+                RotateLeft => (BitmapRotation.Clockwise270Degrees, BitmapFlip.None),
+                RotateRight => (BitmapRotation.Clockwise90Degrees, BitmapFlip.None),
+                FlipHorizontal => (BitmapRotation.None, BitmapFlip.Horizontal),
+                FlipVertical => (BitmapRotation.None, BitmapFlip.Vertical),
+                _ => (BitmapRotation.None, BitmapFlip.None),
+            };
+
+            if (rot != BitmapRotation.None || flip != BitmapFlip.None)
+            {
+                var next = await ImageToolHelpers.TransformAsync(current, rotation: rot, flip: flip, cancellationToken: cancellationToken).ConfigureAwait(false);
+                current.Dispose();
+                current = next;
             }
-        });
+        }
+        return current;
     }
 }

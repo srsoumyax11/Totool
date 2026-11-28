@@ -1,19 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Bmp;
-using SixLabors.ImageSharp.Formats.Gif;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Formats.Tiff;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.Processing;
-using SixLabors.ImageSharp.Processing.Processors.Quantization;
 using Totool.Core.Abstractions;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace Totool.Core.Tools.Image;
 
@@ -28,73 +21,188 @@ internal static class ImageToolHelpers
         formatChoice.ToUpperInvariant() switch
         {
             "JPEG" or "JPG" => ".jpg",
-            "WEBP" => ".webp",
             "PNG" => ".png",
             "BMP" => ".bmp",
             "TIFF" => ".tiff",
             "GIF" => ".gif",
             _ => Path.GetExtension(inputPath).ToLowerInvariant() switch
             {
-                ".bmp" or ".tiff" or ".tif" => ".jpg",
+                ".bmp" or ".tiff" or ".tif" or ".webp" => ".jpg",
                 var ext => ext,
             },
         };
 
-    public static IImageEncoder CreateEncoder(string extension, int quality, bool quantizePng = false) =>
+    public static Guid GetEncoderId(string extension) =>
         extension.ToLowerInvariant() switch
         {
-            ".webp" => new WebpEncoder
-            {
-                Quality = quality,
-                FileFormat = WebpFileFormatType.Lossy,
-            },
-            ".png" => quantizePng
-                ? new PngEncoder
-                {
-                    CompressionLevel = PngCompressionLevel.BestCompression,
-                    ColorType = PngColorType.Palette,
-                    Quantizer = new WuQuantizer(new QuantizerOptions { MaxColors = Math.Clamp(quality * 256 / 100, 16, 256) }),
-                }
-                : new PngEncoder
-                {
-                    CompressionLevel = PngCompressionLevel.BestCompression,
-                },
-            ".bmp" => new BmpEncoder(),
-            ".tiff" or ".tif" => new TiffEncoder(),
-            ".gif" => new GifEncoder(),
-            _ => new JpegEncoder
-            {
-                Quality = quality,
-            },
+            ".png" => BitmapEncoder.PngEncoderId,
+            ".bmp" => BitmapEncoder.BmpEncoderId,
+            ".tiff" or ".tif" => BitmapEncoder.TiffEncoderId,
+            ".gif" => BitmapEncoder.GifEncoderId,
+            _ => BitmapEncoder.JpegEncoderId,
         };
 
-    public static void StripMetadata(SixLabors.ImageSharp.Image image)
+    public static async Task<(int Width, int Height)> IdentifyDimensionsAsync(
+        string inputPath,
+        CancellationToken cancellationToken = default)
     {
-        image.Metadata.ExifProfile = null;
-        image.Metadata.IptcProfile = null;
-        image.Metadata.XmpProfile = null;
+        await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var ras = fs.AsRandomAccessStream();
+        var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+        return ((int)decoder.PixelWidth, (int)decoder.PixelHeight);
+    }
+
+    public static async Task<SoftwareBitmap> LoadSoftwareBitmapAsync(
+        string inputPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var ras = fs.AsRandomAccessStream();
+        var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+        return await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied)
+            .AsTask(cancellationToken).ConfigureAwait(false);
+    }
+
+    public static async Task<SoftwareBitmap> LoadSoftwareBitmapAsync(
+        byte[] rawBytes,
+        CancellationToken cancellationToken = default)
+    {
+        using var ms = new MemoryStream(rawBytes, writable: false);
+        using var ras = ms.AsRandomAccessStream();
+        var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+        return await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied)
+            .AsTask(cancellationToken).ConfigureAwait(false);
+    }
+
+    public static async Task<byte[]> EncodeAsync(
+        SoftwareBitmap bitmap,
+        string extension,
+        int quality = 90,
+        CancellationToken cancellationToken = default)
+    {
+        var encoderId = GetEncoderId(extension);
+        using var ras = new InMemoryRandomAccessStream();
+
+        BitmapEncoder encoder;
+        if (encoderId == BitmapEncoder.JpegEncoderId)
+        {
+            var props = new BitmapPropertySet
+            {
+                ["ImageQuality"] = new BitmapTypedValue(Math.Clamp(quality, 1, 100) / 100.0f, Windows.Foundation.PropertyType.Single),
+            };
+            encoder = await BitmapEncoder.CreateAsync(encoderId, ras, props).AsTask(cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            encoder = await BitmapEncoder.CreateAsync(encoderId, ras).AsTask(cancellationToken).ConfigureAwait(false);
+        }
+
+        SoftwareBitmap? opaque = null;
+        try
+        {
+            if (encoderId == BitmapEncoder.JpegEncoderId && bitmap.BitmapAlphaMode != BitmapAlphaMode.Ignore)
+            {
+                opaque = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore);
+                encoder.SetSoftwareBitmap(opaque);
+            }
+            else
+            {
+                encoder.SetSoftwareBitmap(bitmap);
+            }
+
+            await encoder.FlushAsync().AsTask(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            opaque?.Dispose();
+        }
+
+        using var stream = ras.AsStreamForRead();
+        stream.Position = 0;
+        using var ms = new MemoryStream((int)ras.Size);
+        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+        return ms.ToArray();
+    }
+
+    public static async Task<SoftwareBitmap> TransformAsync(
+        SoftwareBitmap source,
+        uint? scaledWidth = null,
+        uint? scaledHeight = null,
+        BitmapRotation rotation = BitmapRotation.None,
+        BitmapFlip flip = BitmapFlip.None,
+        BitmapBounds? bounds = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var ras = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras).AsTask(cancellationToken).ConfigureAwait(false);
+        encoder.SetSoftwareBitmap(source);
+        await encoder.FlushAsync().AsTask(cancellationToken).ConfigureAwait(false);
+
+        ras.Seek(0);
+        var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+        var transform = new BitmapTransform
+        {
+            InterpolationMode = BitmapInterpolationMode.Fant,
+            Rotation = rotation,
+            Flip = flip,
+        };
+        if (scaledWidth.HasValue && scaledHeight.HasValue)
+        {
+            transform.ScaledWidth = Math.Max(1u, scaledWidth.Value);
+            transform.ScaledHeight = Math.Max(1u, scaledHeight.Value);
+        }
+        if (bounds.HasValue)
+        {
+            transform.Bounds = bounds.Value;
+        }
+
+        return await decoder.GetSoftwareBitmapAsync(
+            BitmapPixelFormat.Bgra8,
+            BitmapAlphaMode.Premultiplied,
+            transform,
+            ExifOrientationMode.IgnoreExifOrientation,
+            ColorManagementMode.DoNotColorManage).AsTask(cancellationToken).ConfigureAwait(false);
+    }
+
+    public static SoftwareBitmap ToGrayscale(SoftwareBitmap source)
+    {
+        var w = source.PixelWidth;
+        var h = source.PixelHeight;
+        var pixels = new byte[4 * w * h];
+        source.CopyToBuffer(pixels.AsBuffer());
+
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            var gray = (byte)Math.Clamp((int)Math.Round(0.114 * pixels[i] + 0.587 * pixels[i + 1] + 0.299 * pixels[i + 2]), 0, 255);
+            pixels[i] = gray;
+            pixels[i + 1] = gray;
+            pixels[i + 2] = gray;
+        }
+
+        return SoftwareBitmap.CreateCopyFromBuffer(
+            pixels.AsBuffer(),
+            BitmapPixelFormat.Bgra8,
+            w,
+            h,
+            source.BitmapAlphaMode);
     }
 
     public static async Task<byte[]> EncodeThumbnailAsync(
-        SixLabors.ImageSharp.Image image,
-        IImageEncoder? previewEncoder = null,
+        SoftwareBitmap image,
         CancellationToken cancellationToken = default)
     {
-        using var thumb = image.Clone(ctx =>
+        var w = image.PixelWidth;
+        var h = image.PixelHeight;
+        if (w > 420 || h > 420)
         {
-            if (image.Width > 420 || image.Height > 420)
-            {
-                ctx.Resize(new ResizeOptions
-                {
-                    Mode = ResizeMode.Max,
-                    Size = new Size(420, 420),
-                });
-            }
-        });
+            var scale = Math.Min(420.0 / w, 420.0 / h);
+            var targetW = Math.Max(1u, (uint)Math.Round(w * scale));
+            var targetH = Math.Max(1u, (uint)Math.Round(h * scale));
+            using var resized = await TransformAsync(image, targetW, targetH, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return await EncodeAsync(resized, ".png", 90, cancellationToken).ConfigureAwait(false);
+        }
 
-        using var ms = new MemoryStream();
-        await thumb.SaveAsPngAsync(ms, cancellationToken).ConfigureAwait(false);
-        return ms.ToArray();
+        return await EncodeAsync(image, ".png", 90, cancellationToken).ConfigureAwait(false);
     }
 
     public static string FormatBytes(long bytes)

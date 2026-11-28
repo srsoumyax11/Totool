@@ -44,7 +44,7 @@ internal sealed class ManagementWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         var icoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Totool.ico");
-        BitmapSource? bestIcon = LoadBestIconFrame(icoPath);
+        BitmapFrame? bestIcon = LoadBestIconFrame(icoPath);
         if (bestIcon is not null)
         {
             Icon = bestIcon;
@@ -623,7 +623,7 @@ internal sealed class ManagementWindow : Window
             "App Info",
             $"Version: {version}\n" +
             $"Settings File: {TotoolSettings.SettingsPath}\n" +
-            "Built with .NET 10, WPF Fluent, PDFsharp, and ImageSharp."));
+            "Built with .NET 10, WPF Fluent, PDFsharp, and Windows Imaging."));
 
         return new ScrollViewer
         {
@@ -663,7 +663,7 @@ internal sealed class ManagementWindow : Window
         };
     }
 
-    private static BitmapSource? LoadBestIconFrame(string icoPath)
+    private static BitmapFrame? LoadBestIconFrame(string icoPath)
     {
         if (!File.Exists(icoPath))
         {
