@@ -82,3 +82,8 @@ Add-AppxPackage -Register $manifest -ForceApplicationShutdown -ForceUpdateFromAn
 
 Totool is open-source under the [MIT License](LICENSE) and free to use forever — no ads, no nag screens, and no locked features.  
 If Totool saves you time, you can support development via [GitHub Sponsors](https://github.com/sponsors/srsoumyax11).
+
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), using a certificate by [SignPath Foundation](https://signpath.org/).
+- **Approvers:** [@srsoumyax11](https://github.com/srsoumyax11)
