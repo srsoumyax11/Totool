@@ -1,0 +1,49 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Totool.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please fill in the details below so we can reproduce and fix it quickly.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen instead.
+      placeholder: e.g., Right-clicking a PDF and clicking Split All Pages...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce the issue?
+      value: |
+        1. Right-click a '...' file
+        2. Select 'Totool › ...'
+        3. See error: '...'
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows Version
+      description: e.g., Windows 11 24H2 (x64)
+      placeholder: Windows 11 24H2 x64
+    validations:
+      required: true
+  - type: input
+    id: totool-version
+    attributes:
+      label: Totool Version
+      description: Found in Totool → About & Support → App Info.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: file-details
+    attributes:
+      label: File details (optional)
+      description: File extension, approximate size, or whether it happens on all files of that type.

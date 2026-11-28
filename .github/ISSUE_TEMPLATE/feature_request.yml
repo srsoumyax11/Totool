@@ -1,0 +1,35 @@
+name: Feature / New Tool Suggestion
+description: Suggest a new right-click tool, improvement, or feature for Totool.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea for a new right-click utility or improvement? Share it below!
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like to add or improve?
+      description: Describe the new tool or feature clearly.
+      placeholder: e.g., Add PDF › Add Watermark with custom text and opacity...
+    validations:
+      required: true
+  - type: input
+    id: file-types
+    attributes:
+      label: Which file types should it support?
+      description: e.g., .pdf, .png/.jpg, .zip, or all files (*)
+      placeholder: .pdf
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Why is this useful in everyday work?
+      description: Tell us the workflow or problem this solves.
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: Would you like to help implement this?
+      options:
+        - Just suggesting an idea
+        - Yes, I'd like to open a Pull Request
