@@ -1,0 +1,197 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using PdfSharp.Pdf;
+using PdfSharp.Pdf.Advanced;
+using PdfSharp.Pdf.IO;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Processing;
+using Totool.Core.Abstractions;
+
+namespace Totool.Core.Tools.Pdf;
+
+public sealed class PdfCompressTool : ITool
+{
+    public const string ToolId = "pdf.compress";
+
+    public string Id => ToolId;
+    public string Category => "PDF";
+    public string Name => "Compress";
+    public string Description => "Compress PDF streams and downsample embedded images.";
+
+    public IReadOnlyList<string> SupportedExtensions { get; } = [".pdf"];
+
+    public IReadOnlyList<ToolOptionDescriptor> Options { get; } =
+    [
+        new()
+        {
+            Id = "preset",
+            Label = "Compression Level",
+            Kind = ToolOptionKind.Dropdown,
+            DefaultValue = "Medium (Balanced)",
+            Choices = ["Low (High Quality)", "Medium (Balanced)", "High (Smallest Size)"],
+        },
+        new()
+        {
+            Id = "downsampleImages",
+            Label = "Re-compress embedded images",
+            Kind = ToolOptionKind.Toggle,
+            DefaultValue = true,
+        },
+        new()
+        {
+            Id = "grayscale",
+            Label = "Convert embedded images to grayscale",
+            Kind = ToolOptionKind.Toggle,
+            DefaultValue = false,
+        },
+    ];
+
+    public string GetDefaultOutputPath(string inputPath, IReadOnlyDictionary<string, object?> options)
+    {
+        var dir = Path.GetDirectoryName(inputPath) ?? string.Empty;
+        var stem = Path.GetFileNameWithoutExtension(inputPath);
+        return OutputPathHelper.GetUniqueFilePath(Path.Combine(dir, $"{stem}_compressed.pdf"));
+    }
+
+    public async Task<ToolExecutionResult> ExecuteAsync(
+        string inputPath,
+        string outputPath,
+        IReadOnlyDictionary<string, object?> options,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(inputPath))
+        {
+            return ToolExecutionResult.Fail($"Input file not found: {inputPath}");
+        }
+
+        var preset = ToolOptionHelper.GetString(options, "preset", "Medium (Balanced)");
+        var downsample = ToolOptionHelper.GetBool(options, "downsampleImages", true);
+        var grayscale = ToolOptionHelper.GetBool(options, "grayscale", false);
+
+        var (jpegQuality, maxDimension) = preset switch
+        {
+            "Low (High Quality)" => (85, 2400),
+            "High (Smallest Size)" => (45, 1100),
+            _ => (65, 1600),
+        };
+
+        var originalBytes = new FileInfo(inputPath).Length;
+        progress?.Report(0.1);
+
+        using var document = PdfReader.Open(inputPath, PdfDocumentOpenMode.Modify);
+        document.Options.FlateEncodeMode = PdfFlateEncodeMode.BestCompression;
+        document.Options.UseFlateDecoderForJpegImages = PdfUseFlateDecoderForJpegImages.Never;
+        document.Options.CompressContentStreams = true;
+        document.Options.NoCompression = false;
+
+        if (downsample)
+        {
+            var totalPages = Math.Max(1, document.PageCount);
+            for (var i = 0; i < document.PageCount; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                RecompressPageImages(document.Pages[i], jpegQuality, maxDimension, grayscale);
+                progress?.Report(0.15 + 0.7 * ((i + 1) / (double)totalPages));
+            }
+        }
+
+        var outputBytes = await ToolOptionHelper.WriteAtomicAsync(
+            outputPath,
+            stream =>
+            {
+                document.Save(stream, closeStream: false);
+                return Task.CompletedTask;
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        progress?.Report(1.0);
+        return ToolExecutionResult.Ok(outputPath, originalBytes, outputBytes);
+    }
+
+    private static void RecompressPageImages(PdfPage page, int jpegQuality, int maxDimension, bool grayscale)
+    {
+        var resources = page.Elements.GetDictionary("/Resources");
+        var xObjects = resources?.Elements.GetDictionary("/XObject");
+        if (xObjects is null)
+        {
+            return;
+        }
+
+        foreach (var name in xObjects.Elements.Keys)
+        {
+            var item = xObjects.Elements[name];
+            if (item is PdfReference reference)
+            {
+                item = reference.Value;
+            }
+
+            if (item is not PdfDictionary dict)
+            {
+                continue;
+            }
+
+            if (dict.Elements.GetName("/Subtype") != "/Image" || dict.Stream is null)
+            {
+                continue;
+            }
+
+            var filter = dict.Elements.GetName("/Filter");
+            if (filter != "/DCTDecode")
+            {
+                // Skip non-JPEG raw/Flate image masks or complex color spaces safely
+                continue;
+            }
+
+            var rawBytes = dict.Stream.Value;
+            if (rawBytes is null || rawBytes.Length == 0)
+            {
+                continue;
+            }
+
+            try
+            {
+                using var image = SixLabors.ImageSharp.Image.Load(rawBytes);
+                if (image.Width > maxDimension || image.Height > maxDimension)
+                {
+                    image.Mutate(ctx => ctx.Resize(new ResizeOptions
+                    {
+                        Mode = ResizeMode.Max,
+                        Size = new Size(maxDimension, maxDimension),
+                    }));
+                }
+
+                if (grayscale)
+                {
+                    image.Mutate(ctx => ctx.Grayscale());
+                }
+
+                using var ms = new MemoryStream();
+                image.SaveAsJpeg(ms, new JpegEncoder { Quality = jpegQuality });
+                var reencoded = ms.ToArray();
+
+                // Only replace if we actually saved bytes
+                if (reencoded.Length < rawBytes.Length)
+                {
+                    dict.Stream.Value = reencoded;
+                    dict.Elements.SetInteger("/Width", image.Width);
+                    dict.Elements.SetInteger("/Height", image.Height);
+                    dict.Elements.SetInteger("/Length", reencoded.Length);
+                    dict.Elements.SetName("/Filter", "/DCTDecode");
+                    if (grayscale)
+                    {
+                        dict.Elements.SetName("/ColorSpace", "/DeviceGray");
+                    }
+                }
+            }
+            catch
+            {
+                // Preserve original image stream if decoding fails for an exotic JPEG variant
+            }
+        }
+    }
+}
