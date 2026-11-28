@@ -1,0 +1,108 @@
+name: Build & Release Totool
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version (e.g. 0.1.0) for manual runs"
+        required: false
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Sync MSIX Version from Tag
+        shell: pwsh
+        run: |
+          $raw = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ github.event.inputs.version }}") {
+            $raw = "${{ github.event.inputs.version }}"
+          }
+          $clean = ($raw -replace '^v', '') -replace '[^0-9\.]', ''
+          $parts = $clean.Split('.', [StringSplitOptions]::RemoveEmptyEntries)
+          while ($parts.Count -lt 3) { $parts += "0" }
+          $msixVersion = "$($parts[0]).$($parts[1]).$($parts[2]).0"
+          Write-Host "Using MSIX version: $msixVersion"
+
+          $manifestPath = "Totool\Package.appxmanifest"
+          $content = Get-Content $manifestPath -Raw
+          $updated = [regex]::Replace($content, '(<Identity\b[^>]*\bVersion=")[^"]+(")', "`${1}$msixVersion`$2", 1)
+          Set-Content -Path $manifestPath -Value $updated -NoNewline
+
+      - name: Restore & Build Shell Extension (Release x64)
+        run: dotnet build Totool.ShellExtension\Totool.ShellExtension.csproj -c Release -p:Platform=x64 -p:RuntimeIdentifier=win-x64
+
+      - name: Build & Package MSIX (Release x64)
+        run: dotnet build Totool\Totool.csproj -c Release -p:Platform=x64 -p:RuntimeIdentifier=win-x64 -p:GenerateAppxPackageOnBuild=true
+
+      - name: Sign MSIX (Optional — skipped safely if no certificate secret)
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.MSIX_CERT_BASE64 }}
+          CERT_PWD: ${{ secrets.MSIX_CERT_PASSWORD }}
+        run: |
+          $msix = Get-ChildItem "Totool\AppPackages" -Recurse -Filter "*.msix" | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $msix) {
+            throw "No .msix package was generated under Totool\AppPackages."
+          }
+          Write-Host "Packaged MSIX: $msix"
+
+          if ([string]::IsNullOrWhiteSpace($env:CERT_B64)) {
+            Write-Host "::notice::MSIX_CERT_BASE64 is not set — skipping signing for now."
+            exit 0
+          }
+
+          $pfxPath = Join-Path $env:RUNNER_TEMP "totool-sign.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:CERT_B64))
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
+              Where-Object { $_.FullName -like "*\x64\signtool.exe" } |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1 -ExpandProperty FullName
+            if (-not $signtool) {
+              throw "signtool.exe not found on runner."
+            }
+            & $signtool sign /fd SHA256 /f $pfxPath /p $env:CERT_PWD $msix
+            if ($LASTEXITCODE -ne 0) {
+              throw "signtool failed with exit code $LASTEXITCODE"
+            }
+            Write-Host "Signed MSIX successfully."
+          }
+          finally {
+            if (Test-Path $pfxPath) { Remove-Item $pfxPath -Force }
+          }
+
+      - name: Upload MSIX to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            Totool\AppPackages\**\*.msix
+
+      - name: Upload Build Artifact (Manual Runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Totool-MSIX-x64
+          path: Totool\AppPackages\**\*.msix
