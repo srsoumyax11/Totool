@@ -38,13 +38,20 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         new()
         {
             Id = "quality",
-            Label = "Custom Quality",
+            Label = "Quality",
             Kind = ToolOptionKind.Slider,
             DefaultValue = 78,
             Min = 10,
             Max = 100,
             Step = 2,
-            VisibleWhen = opts => ToolOptionHelper.GetString(opts, "preset", string.Empty) == "Custom",
+            SyncWithDropdownId = "preset",
+            CustomChoiceName = "Custom",
+            PresetValues = new Dictionary<string, int>
+            {
+                ["Light (High Quality)"] = 90,
+                ["Balanced (Recommended)"] = 78,
+                ["Max Compression (Smallest)"] = 55,
+            },
         },
         new()
         {
@@ -148,17 +155,11 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
 
         return new ToolPreviewResult
         {
-            SummaryText = $"{image.Width} × {image.Height}  •  Est. {ImageToolHelpers.FormatBytes(estBytes)} ({delta})",
+            SummaryText = $"Est. {ImageToolHelpers.FormatBytes(estBytes)} ({delta})",
             PreviewImageBytes = thumbBytes,
         };
     }
 
     private static int ResolveQuality(IReadOnlyDictionary<string, object?> options) =>
-        ToolOptionHelper.GetString(options, "preset", "Balanced (Recommended)") switch
-        {
-            "Light (High Quality)" => 90,
-            "Max Compression (Smallest)" => 55,
-            "Custom" => Math.Clamp(ToolOptionHelper.GetInt(options, "quality", 78), 10, 100),
-            _ => 78,
-        };
+        Math.Clamp(ToolOptionHelper.GetInt(options, "quality", 78), 10, 100);
 }

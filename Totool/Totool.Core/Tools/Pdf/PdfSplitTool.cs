@@ -18,6 +18,7 @@ public sealed class PdfSplitTool : ITool, IToolPreview
     public string Category => "PDF";
     public string Name => "Extract Pages";
     public string Description => "Extract specific pages or a range (e.g. 1-3, 5) into a new PDF.";
+    public bool HasVisualPreview => false;
 
     public IReadOnlyList<string> SupportedExtensions { get; } = [".pdf"];
 

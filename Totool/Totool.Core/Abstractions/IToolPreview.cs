@@ -16,6 +16,8 @@ public sealed record ToolPreviewResult
 /// </summary>
 public interface IToolPreview
 {
+    bool HasVisualPreview => true;
+
     Task<ToolPreviewResult?> GeneratePreviewAsync(
         string inputPath,
         IReadOnlyDictionary<string, object?> options,

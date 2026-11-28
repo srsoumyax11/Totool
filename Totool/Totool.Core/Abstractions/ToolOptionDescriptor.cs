@@ -33,4 +33,13 @@ public sealed record ToolOptionDescriptor
 
     /// <summary>Optional predicate evaluated against current option values to show or hide this control.</summary>
     public Func<IReadOnlyDictionary<string, object?>, bool>? VisibleWhen { get; init; }
+
+    /// <summary>Optional dropdown ID to sync two-way with a slider.</summary>
+    public string? SyncWithDropdownId { get; init; }
+
+    /// <summary>Maps dropdown choice names to slider values for two-way sync.</summary>
+    public IReadOnlyDictionary<string, int>? PresetValues { get; init; }
+
+    /// <summary>Dropdown choice selected automatically when the user drags the slider manually.</summary>
+    public string? CustomChoiceName { get; init; }
 }

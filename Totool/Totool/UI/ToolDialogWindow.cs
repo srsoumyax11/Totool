@@ -28,7 +28,10 @@ internal sealed class ToolDialogWindow : Window
     private readonly bool _isBatchFolderMode;
     private readonly bool _isBatchCombinedFileMode;
     private readonly Dictionary<string, Func<object?>> _optionReaders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ComboBox> _dropdownControls = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<(ToolOptionDescriptor Option, Slider Slider)>> _linkedSliders = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(ToolOptionDescriptor Option, FrameworkElement Element)> _optionControls = [];
+    private TextBlock? _rightEstimateText;
     private readonly TextBox _outputPathBox;
     private readonly CheckBox _overwriteBox;
     private readonly ProgressBar _progressBar;
@@ -37,8 +40,9 @@ internal sealed class ToolDialogWindow : Window
     private readonly Button _cancelButton;
     private readonly Button _openFolderButton;
     private readonly Border? _previewCard;
+    private readonly Border? _previewSkeleton;
     private readonly Image? _previewImage;
-    private readonly TextBlock? _previewText;
+    private bool _isSyncingPreset;
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _previewCts;
     private string? _lastSavedPath;
@@ -69,47 +73,19 @@ internal sealed class ToolDialogWindow : Window
             Margin = new Thickness(20),
         };
 
-        // Header with tortoise logo
+        // Simple plain file name + size at top (no box)
         var totalBytes = inputPaths.Sum(p => File.Exists(p) ? new FileInfo(p).Length : 0L);
-        var headerRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 0, 0, 2),
-        };
-        var logoPngPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Square44x44Logo.scale-200.png");
-        if (File.Exists(logoPngPath))
-        {
-            headerRow.Children.Add(new Image
-            {
-                Source = new BitmapImage(new Uri(logoPngPath, UriKind.Absolute)),
-                Width = 26,
-                Height = 26,
-                Margin = new Thickness(0, 0, 10, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-        }
-
-        var headerTitle = new TextBlock
-        {
-            Text = $"{tool.Category} › {tool.Name}",
-            FontSize = 18,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        headerRow.Children.Add(headerTitle);
-
-        var fileSummaryText = inputPaths.Count > 1
+        var inputSummaryText = inputPaths.Count > 1
             ? $"{inputPaths.Count} files selected  •  {FormatBytes(totalBytes)} total"
             : $"{Path.GetFileName(_inputPath)}  •  {FormatBytes(totalBytes)}";
-        var fileSummary = new TextBlock
+
+        root.Children.Add(new TextBlock
         {
-            Text = fileSummaryText,
-            Opacity = 0.75,
-            Margin = new Thickness(0, 2, 0, 14),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        root.Children.Add(headerRow);
-        root.Children.Add(fileSummary);
+            Text = inputSummaryText,
+            Opacity = 0.8,
+            Margin = new Thickness(0, 0, 0, 12),
+            TextWrapping = TextWrapping.Wrap,
+        });
 
         // Dynamic tool options (supporting GroupKey side-by-side rows and VisibleWhen)
         for (var i = 0; i < tool.Options.Count; i++)
@@ -146,40 +122,57 @@ internal sealed class ToolDialogWindow : Window
         }
         RefreshOptionVisibility();
 
-        // Live preview card (for tools implementing IToolPreview)
-        if (tool is IToolPreview)
+        // Fixed-height image preview card with skeleton placeholder (prevents layout shift)
+        if (tool is IToolPreview previewCap)
         {
-            var previewStack = new StackPanel();
-            _previewImage = new Image
+            if (previewCap.HasVisualPreview)
             {
-                MaxHeight = 140,
-                Stretch = Stretch.Uniform,
-                Visibility = Visibility.Collapsed,
-                Margin = new Thickness(0, 0, 0, 6),
-            };
-            _previewText = new TextBlock
-            {
-                Text = "Calculating preview...",
-                Opacity = 0.85,
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                HorizontalAlignment = HorizontalAlignment.Center,
-            };
-            previewStack.Children.Add(_previewImage);
-            previewStack.Children.Add(_previewText);
+                var previewHost = new Grid();
+                _previewSkeleton = new Border
+                {
+                    CornerRadius = new CornerRadius(4),
+                    Background = new SolidColorBrush(Color.FromArgb(24, 128, 128, 128)),
+                    Width = 220,
+                    Height = 132,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock
+                    {
+                        Text = "Loading preview...",
+                        Opacity = 0.45,
+                        FontSize = 11.5,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                };
+                _previewImage = new Image
+                {
+                    MaxHeight = 140,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = Visibility.Collapsed,
+                };
+                previewHost.Children.Add(_previewSkeleton);
+                previewHost.Children.Add(_previewImage);
 
-            _previewCard = new Border
-            {
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)),
-                Background = new SolidColorBrush(Color.FromArgb(18, 128, 128, 128)),
-                Padding = new Thickness(10),
-                Margin = new Thickness(0, 4, 0, 8),
-                Child = previewStack,
-            };
-            root.Children.Add(_previewCard);
-            Loaded += (_, _) => SchedulePreviewRefresh(immediate: true);
+                _previewCard = new Border
+                {
+                    Height = 158,
+                    CornerRadius = new CornerRadius(6),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(40, 128, 128, 128)),
+                    Background = new SolidColorBrush(Color.FromArgb(14, 128, 128, 128)),
+                    Padding = new Thickness(8),
+                    Margin = new Thickness(0, 4, 0, 8),
+                    Child = previewHost,
+                };
+                root.Children.Add(_previewCard);
+            }
+
+            Loaded += (_, _) => Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+                () => SchedulePreviewRefresh(immediate: true));
         }
 
         // Save Path section
@@ -201,6 +194,8 @@ internal sealed class ToolDialogWindow : Window
             VerticalContentAlignment = VerticalAlignment.Center,
             Padding = new Thickness(8, 5, 8, 5),
         };
+        _outputPathBox.TextChanged += (_, _) => UpdateOutputSummaryNameOnly();
+        UpdateOutputSummaryNameOnly();
         Grid.SetColumn(_outputPathBox, 0);
 
         var browseButton = new Button
@@ -301,7 +296,11 @@ internal sealed class ToolDialogWindow : Window
         _saveButton = new Button
         {
             Content = "Save",
-            Padding = new Thickness(18, 6, 18, 6),
+            Padding = new Thickness(20, 7, 20, 7),
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.FromRgb(16, 124, 65)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(16, 124, 65)),
             IsDefault = true,
         };
         _saveButton.Click += OnSaveClicked;
@@ -361,8 +360,27 @@ internal sealed class ToolDialogWindow : Window
                 slider.ValueChanged += (_, e) =>
                 {
                     valueText.Text = ((int)Math.Round(e.NewValue)).ToString(CultureInfo.InvariantCulture);
+                    if (!_isSyncingPreset
+                        && !string.IsNullOrEmpty(option.SyncWithDropdownId)
+                        && !string.IsNullOrEmpty(option.CustomChoiceName)
+                        && _dropdownControls.TryGetValue(option.SyncWithDropdownId, out var linkedCombo))
+                    {
+                        _isSyncingPreset = true;
+                        linkedCombo.SelectedItem = option.CustomChoiceName;
+                        _isSyncingPreset = false;
+                    }
                     OnOptionChanged();
                 };
+
+                if (!string.IsNullOrEmpty(option.SyncWithDropdownId))
+                {
+                    if (!_linkedSliders.TryGetValue(option.SyncWithDropdownId, out var list))
+                    {
+                        list = [];
+                        _linkedSliders[option.SyncWithDropdownId] = list;
+                    }
+                    list.Add((option, slider));
+                }
 
                 container.Children.Add(header);
                 container.Children.Add(slider);
@@ -389,12 +407,54 @@ internal sealed class ToolDialogWindow : Window
                     combo.SelectedIndex = 0;
                 }
 
+                _dropdownControls[option.Id] = combo;
                 combo.SelectionChanged += (_, _) =>
                 {
+                    if (!_isSyncingPreset
+                        && combo.SelectedItem?.ToString() is { } selected
+                        && _linkedSliders.TryGetValue(option.Id, out var linked))
+                    {
+                        _isSyncingPreset = true;
+                        foreach (var (sliderOpt, sliderCtrl) in linked)
+                        {
+                            if (sliderOpt.PresetValues is not null
+                                && sliderOpt.PresetValues.TryGetValue(selected, out var targetVal))
+                            {
+                                sliderCtrl.Value = targetVal;
+                            }
+                        }
+                        _isSyncingPreset = false;
+                    }
                     RefreshDefaultOutputPathIfAuto();
                     OnOptionChanged();
                 };
-                container.Children.Add(combo);
+
+                if (_tool is IToolPreview && _rightEstimateText is null && _tool.Options.Count > 0 && _tool.Options[0].Id == option.Id)
+                {
+                    var row = new Grid();
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    Grid.SetColumn(combo, 0);
+                    _rightEstimateText = new TextBlock
+                    {
+                        Text = "Calculating...",
+                        VerticalAlignment = VerticalAlignment.Center,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)),
+                        TextAlignment = TextAlignment.Right,
+                    };
+                    Grid.SetColumn(_rightEstimateText, 2);
+
+                    row.Children.Add(combo);
+                    row.Children.Add(_rightEstimateText);
+                    container.Children.Add(row);
+                }
+                else
+                {
+                    container.Children.Add(combo);
+                }
                 _optionReaders[option.Id] = () => combo.SelectedItem?.ToString();
                 break;
             }
@@ -637,9 +697,7 @@ internal sealed class ToolDialogWindow : Window
                 var delta = result.SavedPercent >= 0
                     ? $"{result.SavedPercent:F1}% smaller"
                     : $"{Math.Abs(result.SavedPercent):F1}% larger";
-                ShowStatus(
-                    $"Saved: {FormatBytes(result.OriginalBytes)} → {FormatBytes(result.OutputBytes)} ({delta})",
-                    isError: false);
+                ShowStatus($"Saved: {FormatBytes(result.OriginalBytes)} → {FormatBytes(result.OutputBytes)} ({delta})", isError: false, isSuccess: true);
                 _openFolderButton.Visibility = Visibility.Visible;
                 _cancelButton.Content = "Close";
                 RefreshDefaultOutputPathIfAuto();
@@ -663,18 +721,35 @@ internal sealed class ToolDialogWindow : Window
         }
     }
 
-    private void ShowStatus(string message, bool isError)
+    private void ShowStatus(string message, bool isError, bool isSuccess = false)
     {
         _statusText.Text = message;
-        _statusText.Foreground = isError
-            ? Brushes.IndianRed
-            : SystemColors.ControlTextBrush;
+        if (isError)
+        {
+            _statusText.Foreground = Brushes.IndianRed;
+        }
+        else if (isSuccess)
+        {
+            _statusText.Foreground = new SolidColorBrush(Color.FromRgb(46, 160, 67));
+        }
+        else
+        {
+            _statusText.ClearValue(TextBlock.ForegroundProperty);
+        }
         _statusText.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateOutputSummaryNameOnly(string? extraDetails = null)
+    {
+        if (_rightEstimateText is not null && extraDetails is not null)
+        {
+            _rightEstimateText.Text = extraDetails;
+        }
     }
 
     private async void SchedulePreviewRefresh(bool immediate = false)
     {
-        if (_tool is not IToolPreview previewTool || _previewText is null || _previewImage is null)
+        if (_tool is not IToolPreview previewTool)
         {
             return;
         }
@@ -685,7 +760,7 @@ internal sealed class ToolDialogWindow : Window
         _previewCts = cts;
 
         var options = ReadCurrentOptions();
-        _previewText.Text = "Updating preview...";
+        UpdateOutputSummaryNameOnly("Calculating...");
 
         try
         {
@@ -703,8 +778,8 @@ internal sealed class ToolDialogWindow : Window
                 return;
             }
 
-            _previewText.Text = result.SummaryText ?? string.Empty;
-            if (result.PreviewImageBytes is { Length: > 0 } bytes)
+            UpdateOutputSummaryNameOnly(result.SummaryText);
+            if (_previewImage is not null && result.PreviewImageBytes is { Length: > 0 } bytes)
             {
                 var bitmap = new BitmapImage();
                 using var ms = new MemoryStream(bytes);
@@ -715,10 +790,10 @@ internal sealed class ToolDialogWindow : Window
                 bitmap.Freeze();
                 _previewImage.Source = bitmap;
                 _previewImage.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                _previewImage.Visibility = Visibility.Collapsed;
+                if (_previewSkeleton is not null)
+                {
+                    _previewSkeleton.Visibility = Visibility.Collapsed;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -727,7 +802,7 @@ internal sealed class ToolDialogWindow : Window
         }
         catch
         {
-            _previewText.Text = "Preview unavailable";
+            UpdateOutputSummaryNameOnly();
         }
     }
 

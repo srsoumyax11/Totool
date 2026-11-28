@@ -16,6 +16,7 @@ public sealed class JsonFormatTool : ITool, IToolPreview
     public string Category => "Text";
     public string Name => "Format / Minify JSON";
     public string Description => "Pretty-print or minify a JSON file with validation.";
+    public bool HasVisualPreview => false;
 
     public IReadOnlyList<string> SupportedExtensions { get; } = [".json"];
 
