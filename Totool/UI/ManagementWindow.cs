@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Reflection;
+using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,6 +24,12 @@ internal sealed class ManagementWindow : Window
     private const string BugReportUrl = "https://github.com/srsoumyax11/Totool/issues/new?template=bug_report.yml";
     private const string FeatureRequestUrl = "https://github.com/srsoumyax11/Totool/issues/new?template=feature_request.yml";
     private const string BuyLicenseUrl = "https://github.com/sponsors/srsoumyax11";
+    private const string LatestReleaseApiUrl = "https://api.github.com/repos/srsoumyax11/Totool/releases/latest";
+
+    private static readonly HttpClient UpdateHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(8),
+    };
 
     private readonly TotoolSettings _settings;
     private readonly List<(ITool Tool, CheckBox Box)> _toolBoxes = [];
@@ -467,7 +476,6 @@ internal sealed class ManagementWindow : Window
     private ScrollViewer BuildAboutPage()
     {
         var stack = new StackPanel();
-        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.1";
 
         stack.Children.Add(new TextBlock
         {
@@ -619,11 +627,75 @@ internal sealed class ManagementWindow : Window
         feedbackCard.Child = feedbackStack;
         stack.Children.Add(feedbackCard);
 
-        stack.Children.Add(CreateInfoCard(
+        var version = GetCurrentAppVersion();
+        var appInfoCard = CreateInfoCard(
             "App Info",
             $"Version: {version}\n" +
             $"Settings File: {TotoolSettings.SettingsPath}\n" +
-            "Built with .NET 10, WPF Fluent, PDFsharp, and Windows Imaging."));
+            "Built with .NET 10, WPF Fluent, PDFsharp, and Windows Imaging.");
+
+        if (appInfoCard.Child is StackPanel appInfoStack)
+        {
+            var updateRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 10, 0, 0),
+            };
+            var checkUpdateBtn = new Button
+            {
+                Content = "Check for Updates",
+                Padding = new Thickness(12, 5, 12, 5),
+                Margin = new Thickness(0, 0, 10, 0),
+            };
+            var downloadUpdateBtn = new Button
+            {
+                Content = "Download Update",
+                Padding = new Thickness(12, 5, 12, 5),
+                Margin = new Thickness(0, 0, 10, 0),
+                Background = new SolidColorBrush(Color.FromRgb(16, 124, 65)),
+                Foreground = Brushes.White,
+                Visibility = Visibility.Collapsed,
+            };
+            var updateStatus = new TextBlock
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 12,
+                Opacity = 0.85,
+            };
+
+            string? latestReleaseUrl = null;
+            downloadUpdateBtn.Click += (_, _) =>
+            {
+                if (!string.IsNullOrWhiteSpace(latestReleaseUrl))
+                {
+                    OpenUrl(latestReleaseUrl);
+                }
+            };
+            checkUpdateBtn.Click += async (_, _) =>
+            {
+                checkUpdateBtn.IsEnabled = false;
+                checkUpdateBtn.Content = "Checking...";
+                downloadUpdateBtn.Visibility = Visibility.Collapsed;
+                updateStatus.Text = string.Empty;
+
+                var (statusText, releaseUrl) = await CheckForUpdatesAsync(version);
+                updateStatus.Text = statusText;
+                latestReleaseUrl = releaseUrl;
+                downloadUpdateBtn.Visibility = string.IsNullOrWhiteSpace(releaseUrl)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+
+                checkUpdateBtn.Content = "Check for Updates";
+                checkUpdateBtn.IsEnabled = true;
+            };
+
+            updateRow.Children.Add(checkUpdateBtn);
+            updateRow.Children.Add(downloadUpdateBtn);
+            updateRow.Children.Add(updateStatus);
+            appInfoStack.Children.Add(updateRow);
+        }
+
+        stack.Children.Add(appInfoCard);
 
         return new ScrollViewer
         {
@@ -747,6 +819,58 @@ internal sealed class ManagementWindow : Window
                     : null;
         }
         _isUpdatingChecks = false;
+    }
+
+    private static string GetCurrentAppVersion()
+    {
+        try
+        {
+            var pkgVer = Windows.ApplicationModel.Package.Current.Id.Version;
+            return $"{pkgVer.Major}.{pkgVer.Minor}.{pkgVer.Build}";
+        }
+        catch
+        {
+            return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.3";
+        }
+    }
+
+    private static async Task<(string StatusText, string? ReleaseUrl)> CheckForUpdatesAsync(string currentVersion)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl);
+            req.Headers.UserAgent.ParseAdd("Totool");
+            using var resp = await UpdateHttpClient.SendAsync(req);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return ("Could not check for updates right now.", null);
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync();
+            using var doc = await JsonDocument.ParseAsync(stream);
+            var root = doc.RootElement;
+
+            var tag = root.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() : null;
+            var htmlUrl = root.TryGetProperty("html_url", out var urlProp) ? urlProp.GetString() : null;
+            if (string.IsNullOrWhiteSpace(tag))
+            {
+                return ("No releases found yet.", null);
+            }
+
+            var cleanTag = tag.TrimStart('v', 'V');
+            if (Version.TryParse(cleanTag, out var latestVer)
+                && Version.TryParse(currentVersion, out var currentVer)
+                && latestVer > currentVer)
+            {
+                return ($"Update available: v{cleanTag}", htmlUrl);
+            }
+
+            return ($"You're on the latest version (v{currentVersion}) ✓", null);
+        }
+        catch
+        {
+            return ("Could not check for updates (offline or network error).", null);
+        }
     }
 
     private static void OpenUrl(string url)

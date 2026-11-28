@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Totool.Core.Abstractions;
 
 namespace Totool.Core;
 
@@ -19,6 +22,7 @@ public sealed class TotoolSettings
 
     public List<string> DisabledToolIds { get; set; } = [];
     public string? SupporterKey { get; set; }
+    public Dictionary<string, Dictionary<string, string>> ToolPreferences { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     [JsonIgnore]
     public bool IsSupporter => !string.IsNullOrWhiteSpace(SupporterKey);
@@ -38,6 +42,54 @@ public sealed class TotoolSettings
         {
             DisabledToolIds.Add(toolId);
         }
+    }
+
+    public string? GetToolPreference(string toolId, string optionId)
+    {
+        if (ToolPreferences.TryGetValue(toolId, out var map)
+            && map.TryGetValue(optionId, out var val))
+        {
+            return val;
+        }
+        return null;
+    }
+
+    public void SetToolPreferences(
+        string toolId,
+        IEnumerable<ToolOptionDescriptor> descriptors,
+        IReadOnlyDictionary<string, object?> values)
+    {
+        var descriptorMap = descriptors.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        var saved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (key, value) in values)
+        {
+            if (key.StartsWith("__", StringComparison.Ordinal)
+                || !descriptorMap.TryGetValue(key, out var desc))
+            {
+                continue;
+            }
+
+            if (desc.Kind is ToolOptionKind.Password or ToolOptionKind.Info or ToolOptionKind.ActionSequence)
+            {
+                continue;
+            }
+
+            if (string.Equals(toolId, "image.resize", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(key, "maxWidth", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(key, "maxHeight", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var str = Convert.ToString(value, CultureInfo.InvariantCulture);
+            if (str is not null)
+            {
+                saved[key] = str;
+            }
+        }
+
+        ToolPreferences[toolId] = saved;
     }
 
     public static TotoolSettings Load()

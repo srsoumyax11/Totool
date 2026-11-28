@@ -14,6 +14,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Microsoft.Win32;
+using Totool.Core;
 using Totool.Core.Abstractions;
 using Path = System.IO.Path;
 
@@ -60,6 +61,8 @@ internal sealed class ToolDialogWindow : Window, IDisposable
     private readonly Button _saveButton;
     private readonly Button _cancelButton;
     private readonly Button _openFolderButton;
+    private readonly Button _copyFileButton;
+    private readonly TotoolSettings _settings;
     private readonly Border? _previewCard;
     private readonly Border? _previewSkeleton;
     private readonly Image? _previewImage;
@@ -71,6 +74,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
     public ToolDialogWindow(ITool tool, IReadOnlyList<string> inputPaths)
     {
         _tool = tool;
+        _settings = TotoolSettings.Load();
         _inputPaths = inputPaths.ToList();
         _inputPath = _inputPaths[0];
         _isBatchFolderMode = inputPaths.Count > 1 && tool is IBatchTool { CombinesToSingleFile: false };
@@ -493,6 +497,26 @@ internal sealed class ToolDialogWindow : Window, IDisposable
             }
         };
 
+        _copyFileButton = new Button
+        {
+            Content = "Copy File",
+            Padding = new Thickness(12, 6, 12, 6),
+            Margin = new Thickness(0, 0, 8, 0),
+            Visibility = Visibility.Collapsed,
+        };
+        _copyFileButton.Click += async (_, _) =>
+        {
+            if (string.IsNullOrEmpty(_lastSavedPath) || !File.Exists(_lastSavedPath))
+            {
+                return;
+            }
+
+            Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { _lastSavedPath });
+            _copyFileButton.Content = "✓ Copied";
+            await Task.Delay(1400);
+            _copyFileButton.Content = "Copy File";
+        };
+
         _cancelButton = new Button
         {
             Content = "Cancel",
@@ -518,6 +542,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         };
         _saveButton.Click += OnSaveClicked;
 
+        footer.Children.Add(_copyFileButton);
         footer.Children.Add(_openFolderButton);
         footer.Children.Add(_cancelButton);
         footer.Children.Add(_saveButton);
@@ -551,7 +576,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
             {
                 var header = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
                 var label = new TextBlock { Text = option.Label, FontWeight = FontWeights.Medium };
-                var initial = option.DefaultValue is int i ? i : (int)option.Min;
+                var initial = ResolveInitialInt(option);
                 var valueText = new TextBlock
                 {
                     Text = initial.ToString(CultureInfo.InvariantCulture),
@@ -604,7 +629,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
             case ToolOptionKind.Segmented:
             {
                 var choices = option.Choices ?? [];
-                var selected = option.DefaultValue?.ToString() ?? (choices.Count > 0 ? choices[0] : string.Empty);
+                var selected = ResolveInitialString(option) ?? (choices.Count > 0 ? choices[0] : string.Empty);
 
                 if (_tool is IToolPreview && _rightEstimateText is null)
                 {
@@ -718,7 +743,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 var combo = new ComboBox
                 {
                     ItemsSource = option.Choices ?? [],
-                    SelectedItem = option.DefaultValue?.ToString(),
+                    SelectedItem = ResolveInitialString(option),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                 };
                 if (combo.SelectedIndex < 0 && combo.Items.Count > 0)
@@ -784,7 +809,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 var check = new CheckBox
                 {
                     Content = option.Label,
-                    IsChecked = option.DefaultValue is bool b && b,
+                    IsChecked = ResolveInitialBool(option),
                 };
                 check.Checked += (_, _) => OnOptionChanged();
                 check.Unchecked += (_, _) => OnOptionChanged();
@@ -966,7 +991,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     FontWeight = FontWeights.Medium,
                     Margin = new Thickness(0, 0, 0, 4),
                 });
-                var box = new TextBox { Text = option.DefaultValue?.ToString() ?? string.Empty };
+                var box = new TextBox { Text = ResolveInitialString(option) ?? string.Empty };
                 box.TextChanged += (_, _) => OnOptionChanged();
                 container.Children.Add(box);
                 _textControls[option.Id] = box;
@@ -1076,6 +1101,39 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 isSyncing = false;
             }
         };
+    }
+
+    private string? ResolveInitialString(ToolOptionDescriptor option)
+    {
+        if (option.Kind is not ToolOptionKind.Password
+            && !(string.Equals(_tool.Id, "image.resize", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(option.Id, "maxWidth", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(option.Id, "maxHeight", StringComparison.OrdinalIgnoreCase)))
+            && _settings.GetToolPreference(_tool.Id, option.Id) is { } saved)
+        {
+            return saved;
+        }
+        return option.DefaultValue?.ToString();
+    }
+
+    private int ResolveInitialInt(ToolOptionDescriptor option)
+    {
+        if (_settings.GetToolPreference(_tool.Id, option.Id) is { } saved
+            && int.TryParse(saved, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+        {
+            return Math.Clamp(parsed, (int)option.Min, (int)option.Max);
+        }
+        return option.DefaultValue is int i ? i : (int)option.Min;
+    }
+
+    private bool ResolveInitialBool(ToolOptionDescriptor option)
+    {
+        if (_settings.GetToolPreference(_tool.Id, option.Id) is { } saved
+            && bool.TryParse(saved, out var parsed))
+        {
+            return parsed;
+        }
+        return option.DefaultValue is true;
     }
 
     private void OnOptionChanged()
@@ -1364,6 +1422,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         _progressBar.Visibility = Visibility.Visible;
         _progressBar.Value = 0.08;
         _openFolderButton.Visibility = Visibility.Collapsed;
+        _copyFileButton.Visibility = Visibility.Collapsed;
 
         _cts = new CancellationTokenSource();
         var options = ReadCurrentOptions();
@@ -1396,7 +1455,10 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 }
                 _saveButton.Content = "✓ Saved";
                 _openFolderButton.Visibility = Visibility.Visible;
+                _copyFileButton.Visibility = File.Exists(_lastSavedPath) ? Visibility.Visible : Visibility.Collapsed;
                 _cancelButton.Content = "Close";
+                _settings.SetToolPreferences(_tool.Id, _tool.Options, options);
+                _settings.Save();
                 RefreshDefaultOutputPathIfAuto();
             }
             else
