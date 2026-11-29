@@ -4,56 +4,80 @@
 
 # Totool
 
-**Fast, 100% offline Windows 11 File Explorer right-click utilities.**  
-Compress, resize, convert, merge, split, protect, inspect metadata, and verify checksums — straight from your right-click menu.
+**Fast, 100% offline Windows 10 & 11 File Explorer right-click utilities.**  
+Compress, resize, convert, merge, split, protect PDFs & images, inspect metadata, and verify checksums — straight from your right-click menu.
 
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Install-0078D4?style=for-the-badge&logo=microsoft&logoColor=white)](https://apps.microsoft.com/detail/9NQFX15ZVC05?hl=en-us&gl=IN&ocid=pdpshare)
 [![Release](https://img.shields.io/github/v/release/srsoumyax11/Totool?style=for-the-badge&color=16a34a)](https://github.com/srsoumyax11/Totool/releases)
+[![Platform](https://img.shields.io/badge/Windows%2010%20%26%2011-x64-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://apps.microsoft.com/detail/9NQFX15ZVC05?hl=en-us&gl=IN&ocid=pdpshare)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
-[![Platform](https://img.shields.io/badge/Windows%2011-x64-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/srsoumyax11/Totool/releases)
-[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 
-[Download Latest MSIX](https://github.com/srsoumyax11/Totool/releases) • [Report a Bug](https://github.com/srsoumyax11/Totool/issues/new?template=bug_report.yml) • [Suggest a Feature](https://github.com/srsoumyax11/Totool/issues/new?template=feature_request.yml)
+[Get it on Microsoft Store](https://apps.microsoft.com/detail/9NQFX15ZVC05?hl=en-us&gl=IN&ocid=pdpshare) • [GitHub Releases](https://github.com/srsoumyax11/Totool/releases) • [Changelog](CHANGELOG.md) • [Report a Bug](https://github.com/srsoumyax11/Totool/issues/new?template=bug_report.yml) • [Suggest a Feature](https://github.com/srsoumyax11/Totool/issues/new?template=feature_request.yml)
 
+</div>
+
+<div align="center">
+  <img src="docs/demo.gif" alt="Totool Demo" width="760" />
 </div>
 
 ---
 
-## Why Totool?
+## The Problem & Why I Built Totool
 
-- **Native Windows 11 Menu:** Lives cleanly inside the modern File Explorer right-click menu (no extra clutter).
-- **100% Local & Private:** Uses built-in Windows Imaging (`Windows.Graphics.Imaging`), `Windows.Data.Pdf`, and `PDFsharp`. Zero cloud uploads, zero telemetry.
-- **Self-Contained:** Ships as a single self-contained `.NET 10` MSIX package — no separate runtime download required.
-- **Customizable:** Launch **Totool** from the Start Menu to toggle any tool or category on/off in your right-click menu.
+Whenever you need to quickly compress a PDF, merge two documents, resize a photo, or strip GPS metadata, the usual reflex is to search Google and open a site like iLovePDF or a random online converter.
+
+That creates two problems:
+1. **Privacy Risk:** Most converter websites upload your personal documents, IDs, invoices, and photos to their remote servers.
+2. **Unnecessary Friction (even with "local" web apps):** Even if you find a website that processes files locally in your browser, you *still* have to open a browser, navigate to the site, drag-and-drop your file, wait, and re-download a copy back into your Downloads folder.
+
+**I asked myself:** *If the file is already on my PC and can be processed locally, why am I opening a browser at all? Why can't I just right-click the file and convert, compress, or merge it right there?*
+
+That's why I built **Totool**:
+- **Zero Uploads, 100% Offline:** Everything runs natively on your PC using Windows Imaging (`Windows.Graphics.Imaging`), `Windows.Data.Pdf`, and `PDFsharp`.
+- **Right Where You Work:** Right-click any file (or multi-select a batch) in File Explorer → **Totool** → done in seconds.
+- **No Menu Clutter:** Lives neatly inside a single **Totool** submenu, and you can toggle individual tools on or off from the Start Menu app.
+- **Self-Contained:** Ships as a single `.NET 10` MSIX package — no extra runtimes or dependencies required.
 
 ---
 
 ## Included Tools (19 Utilities)
 
-| Category | Tools | Supported Formats |
-| :--- | :--- | :--- |
-| **Image** | **Compress** *(Quality presets + Target KB/MB size + Never-Grow guard)*, **Resize** *(Presets, Scale %, Custom px with live aspect-ratio lock)*, **Convert Format**, **Rotate / Flip**, **Convert to PDF** *(drag-and-drop reorder)*, **Convert to ICO**, **Strip Metadata** *(EXIF/GPS inspector)* | `.png`, `.jpg`, `.jpeg`, `.webp` *(read)*, `.bmp`, `.tiff`, `.gif` |
-| **PDF** | **Compress**, **Merge PDFs** *(drag-and-drop reorder with thumbnails)*, **Extract Pages**, **Split All Pages** *(1-page PDFs or PNG/JPEG into auto-named folder)*, **Rotate Pages**, **Reverse Pages**, **Protect with Password**, **Remove Password**, **Strip Metadata** | `.pdf` |
-| **Archive** | **Extract ZIP** | `.zip` |
-| **Text** | **Format / Minify JSON** | `.json` |
-| **File** | **Checksum / Hash** *(Streaming `SHA-256`, `SHA-512`, `SHA-1`, `MD5`, `CRC32` + one-click Copy & hash verification)* | `*` *(All files)* |
+### Image (`.png`, `.jpg`, `.jpeg`, `.webp` *(read)*, `.bmp`, `.tiff`, `.gif`)
+- **Compress** — Quality presets, custom slider, **Target KB/MB size**, and a **Never-Grow Guard** so compressed files are never larger than the original.
+- **Resize** — Presets (`1080p`, `720p`, `50%`, `25%`), custom scale %, or custom width/height with live aspect-ratio lock.
+- **Convert Format** — Convert between `PNG`, `JPEG`, `BMP`, `TIFF`, and `GIF`.
+- **Rotate / Flip** — Rotate left/right or flip horizontally/vertically with live preview.
+- **Convert to PDF** — Turn one or multiple images (drag-and-drop reorder) into a PDF.
+- **Convert to ICO** — Create multi-resolution Windows `.ico` files (`16`, `32`, `48`, `256`).
+- **Strip Metadata** — Inspect and selectively remove EXIF, GPS location, and camera info.
 
----
+### PDF (`.pdf`)
+- **Compress** — Re-compress streams and embedded images (with optional grayscale).
+- **Merge PDFs** — Combine multiple PDFs with drag-and-drop reordering and thumbnails.
+- **Extract Pages** — Extract specific ranges (`1-3, 5`), odd pages, or even pages.
+- **Split All Pages** — Export every page into 1-page PDFs or `PNG`/`JPEG` images inside an auto-named folder.
+- **Rotate Pages** & **Reverse Pages** — Rotate all pages or reverse page order in one click.
+- **Protect with Password** & **Remove Password** — Encrypt PDFs or unlock password-protected PDFs.
+- **Strip Metadata** — Inspect and clear Author, Title, Subject, Keywords, Creator, Producer, and XMP.
 
-## Requirements
-
-- **OS:** Windows 11 (22H2 / 24H2, `x64`) for the native modern context menu *(also works on Windows 10 `19041+` via "Show more options")*.
-- **Dependencies:** None (self-contained `.NET 10` runtime included).
+### Archive, Text & File
+- **Extract ZIP** (`.zip`) — Extract archives cleanly with Zip-Slip path-traversal protection.
+- **Format / Minify JSON** (`.json`) — Validate and pretty-print or minify JSON files.
+- **Checksum / Hash** (`*` All files) — Streaming `SHA-256`, `SHA-512`, `SHA-1`, `MD5`, and `CRC32` with one-click Copy, paste-to-verify, and `.txt` report export.
 
 ---
 
 ## Installation
 
-### Option 1: From GitHub Releases (MSIX)
+### Option 1: Microsoft Store (Recommended)
+1. Install **[Totool from the Microsoft Store](https://apps.microsoft.com/detail/9NQFX15ZVC05?hl=en-us&gl=IN&ocid=pdpshare)** *(signed & auto-updates)*.
+2. Right-click any supported file in File Explorer → **Totool**.
+
+### Option 2: GitHub Releases (MSIX)
 1. Download the latest `.msix` from the [Releases](https://github.com/srsoumyax11/Totool/releases) page.
 2. Double-click the `.msix` and click **Install**.
-3. Right-click any supported file in File Explorer → **Totool**.
 
-### Option 2: Build from Source
+### Option 3: Build from Source
 Prerequisites: **.NET 10 SDK** and **Windows 11 SDK (`10.0.26100.0`)** on Windows.
 
 ```powershell
@@ -65,8 +89,42 @@ dotnet build Totool\Totool.csproj -c Release -p:Platform=x64 -p:RuntimeIdentifie
 
 # Register locally for testing
 $manifest = "Totool\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\AppxManifest.xml"
-Add-AppxPackage -Register $manifest -ForceApplicationShutdown -ForceUpdateFromAnyVersion
+Add-AppxPackage -Register $manifest
 ```
+
+---
+
+## Frequently Asked Questions (FAQ)
+
+<details>
+<summary><strong>Why use Totool instead of iLovePDF or a browser-based local converter?</strong></summary>
+
+Server-based websites upload your private files to third-party servers. Even browser-based local tools force you to open a browser tab, upload/drop files, and download results back to your Downloads folder. Totool runs natively in Windows File Explorer — just right-click the file where it already sits.
+</details>
+
+<details>
+<summary><strong>Does Totool ever upload my files or collect telemetry?</strong></summary>
+
+Never. All image, PDF, archive, JSON, and hash operations run 100% offline on your PC. Zero analytics, zero ads, zero telemetry. (The only optional network request is if you manually click <em>Check for Updates</em> in the Management Panel, which queries GitHub's public Releases API.)
+</details>
+
+<details>
+<summary><strong>Does it work on Windows 10 as well as Windows 11?</strong></summary>
+
+Yes! Windows 11 (`22H2 / 24H2`, `x64`) gets the native modern right-click submenu, and Windows 10 (`19041+`) is supported via the classic right-click menu.
+</details>
+
+<details>
+<summary><strong>Will it clutter my right-click menu?</strong></summary>
+
+No. All tools sit inside a single <strong>Totool</strong> submenu, and only tools matching your selected file type appear. You can also launch <strong>Totool</strong> from the Start Menu to hide any tool or category you don't use.
+</details>
+
+<details>
+<summary><strong>Are password-protected PDFs supported?</strong></summary>
+
+Standard and 128-bit encrypted PDFs are supported by <strong>Protect with Password</strong> and <strong>Remove Password</strong>. AES-256 encrypted PDFs cannot currently be unlocked.
+</details>
 
 ---
 
