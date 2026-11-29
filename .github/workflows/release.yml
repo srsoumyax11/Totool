@@ -100,6 +100,25 @@ jobs:
           files: |
             Totool\AppPackages\**\*.msix
 
+      - name: Publish to Microsoft Store (Optional — skipped safely if no Store secrets)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:MSSTORE_CLIENT_SECRET)) {
+            Write-Host "::notice::MSSTORE_CLIENT_SECRET is not set — skipping Microsoft Store auto-publish."
+            exit 0
+          }
+          winget install "Microsoft Store Developer CLI" --accept-package-agreements --accept-source-agreements --silent
+          $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
+          $msix = Get-ChildItem "Totool\AppPackages" -Recurse -Filter "*.msix" | Select-Object -First 1 -ExpandProperty FullName
+          msstore reconfigure --tenantId $env:MSSTORE_TENANT_ID --sellerId $env:MSSTORE_SELLER_ID --clientId $env:MSSTORE_CLIENT_ID --clientSecret $env:MSSTORE_CLIENT_SECRET
+          msstore publish $msix --appId 9NQFX15ZVC05
+
       - name: Upload Build Artifact (Manual Runs)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
