@@ -130,9 +130,11 @@ Standard and 128-bit encrypted PDFs are supported by <strong>Protect with Passwo
 
 ## Contributing & Feedback
 
+Contributions are welcome! Whether it's a bug fix, UI polish, or a brand-new right-click utility, **adding a new `ITool` takes just one C# class** — the Fluent WPF dialog and File Explorer submenu are generated automatically.
+
+- **Read the [Contributing Guide](CONTRIBUTING.md)** for project layout, a step-by-step code example, local build/test commands, and starter tool ideas.
 - **Found a bug?** [Open a Bug Report](https://github.com/srsoumyax11/Totool/issues/new?template=bug_report.yml)
 - **Want a new tool or feature?** [Suggest a Feature](https://github.com/srsoumyax11/Totool/issues/new?template=feature_request.yml)
-- **Want to contribute code?** Check out [CONTRIBUTING.md](CONTRIBUTING.md) — adding a new `ITool` automatically generates its Fluent WPF UI.
 
 ---
 
