@@ -84,6 +84,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         Title = $"Totool — {tool.Category} › {tool.Name}";
         Width = 460;
         SizeToContent = SizeToContent.Height;
+        MaxHeight = Math.Max(480, SystemParameters.WorkArea.Height * 0.9);
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         MinHeight = 260;
@@ -511,10 +512,17 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 return;
             }
 
-            Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { _lastSavedPath });
-            _copyFileButton.Content = "✓ Copied";
-            await Task.Delay(1400);
-            _copyFileButton.Content = "Copy File";
+            try
+            {
+                Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { _lastSavedPath });
+                _copyFileButton.Content = "✓ Copied";
+                await Task.Delay(1400);
+                _copyFileButton.Content = "Copy File";
+            }
+            catch
+            {
+                ShowStatus("Clipboard is busy — please try copying again.", isError: true);
+            }
         };
 
         _cancelButton = new Button
@@ -548,7 +556,12 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         footer.Children.Add(_saveButton);
         root.Children.Add(footer);
 
-        Content = root;
+        Content = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = root,
+        };
 
         PreviewKeyDown += (_, e) =>
         {
@@ -560,6 +573,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         };
         Closed += (_, _) =>
         {
+            _cts?.Cancel();
             _cts?.Dispose();
             _previewCts?.Cancel();
             _previewCts?.Dispose();
@@ -1140,6 +1154,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
     {
         _saveButton.Content = "Save";
         RefreshOptionVisibility();
+        RefreshDefaultOutputPathIfAuto();
         SchedulePreviewRefresh();
     }
 
@@ -1239,10 +1254,17 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 var hashValue = entry.Value;
                 copyBtn.Click += async (_, _) =>
                 {
-                    Clipboard.SetText(hashValue);
-                    copyBtn.Content = "Copied";
-                    await Task.Delay(1200);
-                    copyBtn.Content = "Copy";
+                    try
+                    {
+                        Clipboard.SetText(hashValue);
+                        copyBtn.Content = "Copied";
+                        await Task.Delay(1200);
+                        copyBtn.Content = "Copy";
+                    }
+                    catch
+                    {
+                        ShowStatus("Clipboard is busy — please try copying again.", isError: true);
+                    }
                 };
 
                 Grid.SetColumn(algoText, 0);

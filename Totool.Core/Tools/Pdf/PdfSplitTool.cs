@@ -64,7 +64,7 @@ public sealed class PdfSplitTool : ITool, IToolPreview
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.15);
 
-        using var input = PdfReader.Open(inputPath, PdfDocumentOpenMode.Import);
+        using var input = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Import);
         var indices = ResolvePageIndices(options, input.PageCount);
         if (indices.Count == 0)
         {
@@ -102,7 +102,7 @@ public sealed class PdfSplitTool : ITool, IToolPreview
             return Task.FromResult<ToolPreviewResult?>(null);
         }
 
-        using var input = PdfReader.Open(inputPath, PdfDocumentOpenMode.Import);
+        using var input = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Import);
         var indices = ResolvePageIndices(options, input.PageCount);
         var summary = indices.Count == 0
             ? $"0 of {input.PageCount} pages matched"

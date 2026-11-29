@@ -38,7 +38,8 @@ public interface IShellItem
 {
     void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
     void GetParent(out IShellItem ppsi);
-    void GetDisplayName(SIGDN sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+    [PreserveSig]
+    int GetDisplayName(SIGDN sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string? ppszName);
     void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
     void Compare(IShellItem psi, uint hint, out int piOrder);
 }

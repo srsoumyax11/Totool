@@ -12,7 +12,7 @@
   <Identity
     Name="SoumyaRanjanSahoo.Totool"
     Publisher="CN=DD214846-8883-48DD-B6DD-3176476BBAA5"
-    Version="0.1.6.0" />
+    Version="0.1.7.0" />
 
   <Properties>
     <DisplayName>Totool</DisplayName>

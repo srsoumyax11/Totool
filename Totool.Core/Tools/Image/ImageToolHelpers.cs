@@ -59,7 +59,12 @@ internal static class ImageToolHelpers
         await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var ras = fs.AsRandomAccessStream();
         var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
-        return await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied)
+        return await decoder.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Premultiplied,
+                new BitmapTransform(),
+                ExifOrientationMode.RespectExifOrientation,
+                ColorManagementMode.ColorManageToSRgb)
             .AsTask(cancellationToken).ConfigureAwait(false);
     }
 
@@ -70,7 +75,12 @@ internal static class ImageToolHelpers
         using var ms = new MemoryStream(rawBytes, writable: false);
         using var ras = ms.AsRandomAccessStream();
         var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
-        return await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied)
+        return await decoder.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Premultiplied,
+                new BitmapTransform(),
+                ExifOrientationMode.RespectExifOrientation,
+                ColorManagementMode.ColorManageToSRgb)
             .AsTask(cancellationToken).ConfigureAwait(false);
     }
 

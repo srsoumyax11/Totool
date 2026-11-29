@@ -70,7 +70,7 @@ public sealed class PdfRotateTool : ITool, IToolPreview, IBatchTool
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.15);
 
-        using var document = PdfReader.Open(inputPath, PdfDocumentOpenMode.Modify);
+        using var document = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Modify);
         if (delta != 0)
         {
             foreach (var page in document.Pages)

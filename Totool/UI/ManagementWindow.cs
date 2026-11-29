@@ -905,7 +905,11 @@ internal sealed class ManagementWindow : Window
             {
                 proc.Kill();
             }
-            Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+            System.Threading.Thread.Sleep(600);
+            if (Process.GetProcessesByName("explorer").Length == 0)
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+            }
             _saveStatusText.Text = "File Explorer restarted.";
         }
         catch (Exception ex)

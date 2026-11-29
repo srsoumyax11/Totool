@@ -68,7 +68,7 @@ public sealed class PdfMergeTool : ITool, IToolPreview, IBatchTool
             }
 
             originalBytes += new FileInfo(path).Length;
-            using var input = PdfReader.Open(path, PdfDocumentOpenMode.Import);
+            using var input = PdfToolHelpers.OpenDocument(path, PdfDocumentOpenMode.Import);
             foreach (var page in input.Pages)
             {
                 output.AddPage(page);

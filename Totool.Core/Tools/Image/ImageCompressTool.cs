@@ -131,11 +131,19 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             return ToolExecutionResult.Fail("Please enter a valid target size greater than 0 (e.g. 200 KB or 1.5 MB).");
         }
 
+        var outputExt = Path.GetExtension(outputPath);
+        if (string.Equals(outputExt, ".webp", StringComparison.OrdinalIgnoreCase))
+        {
+            return ToolExecutionResult.Fail("WebP files cannot be overwritten in-place; save as a new JPEG file instead.");
+        }
+
+        var targetExt = !string.IsNullOrWhiteSpace(outputExt)
+            ? outputExt.ToLowerInvariant()
+            : ImageToolHelpers.ResolveOutputExtension(inputPath, "Keep Original");
+
         progress?.Report(0.1);
         using var image = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
         progress?.Report(0.35);
-
-        var targetExt = ImageToolHelpers.ResolveOutputExtension(inputPath, "Keep Original");
 
         byte[]? encodedBytes = null;
         if (isTargetMode)
@@ -328,8 +336,11 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
     private static bool TryResolveTargetBytes(IReadOnlyDictionary<string, object?> options, out long targetBytes)
     {
         targetBytes = 0;
-        var raw = ToolOptionHelper.GetString(options, "targetSizeValue", "200").Trim();
-        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var val) || val <= 0)
+        var raw = ToolOptionHelper.GetString(options, "targetSizeValue", "200").Trim().Replace(',', '.');
+        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var val)
+            || double.IsNaN(val)
+            || double.IsInfinity(val)
+            || val <= 0)
         {
             return false;
         }

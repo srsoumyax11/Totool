@@ -65,7 +65,7 @@ public sealed class PdfReverseTool : ITool, IToolPreview, IBatchTool
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.15);
 
-        using var input = PdfReader.Open(inputPath, PdfDocumentOpenMode.Import);
+        using var input = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Import);
         using var output = new PdfDocument();
         for (var i = input.PageCount - 1; i >= 0; i--)
         {
@@ -97,7 +97,7 @@ public sealed class PdfReverseTool : ITool, IToolPreview, IBatchTool
             return Task.FromResult<ToolPreviewResult?>(null);
         }
 
-        using var input = PdfReader.Open(inputPath, PdfDocumentOpenMode.Import);
+        using var input = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Import);
         return Task.FromResult<ToolPreviewResult?>(new ToolPreviewResult
         {
             SummaryText = $"{input.PageCount} page(s)  •  Order: {input.PageCount} → 1",

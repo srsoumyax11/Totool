@@ -33,6 +33,21 @@ public class Program
             {
                 inputPaths.Add(args[i + 1]);
             }
+            else if (args[i].Equals("--input-file", StringComparison.OrdinalIgnoreCase))
+            {
+                var listPath = args[i + 1];
+                if (System.IO.File.Exists(listPath))
+                {
+                    foreach (var line in System.IO.File.ReadAllLines(listPath))
+                    {
+                        if (!string.IsNullOrWhiteSpace(line))
+                        {
+                            inputPaths.Add(line.Trim());
+                        }
+                    }
+                    try { System.IO.File.Delete(listPath); } catch { /* best-effort cleanup */ }
+                }
+            }
         }
 
         return !string.IsNullOrWhiteSpace(toolId) && inputPaths.Count > 0;

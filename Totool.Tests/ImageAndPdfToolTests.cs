@@ -1,0 +1,175 @@
+using System.IO;
+using System.Runtime.InteropServices.WindowsRuntime;
+using PdfSharp.Drawing;
+using PdfSharp.Pdf;
+using PdfSharp.Pdf.IO;
+using Totool.Core.Tools.Image;
+using Totool.Core.Tools.Pdf;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+using Xunit;
+
+namespace Totool.Tests;
+
+public sealed class ImageAndPdfToolTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"TotoolMediaTests_{Guid.NewGuid():N}");
+
+    public ImageAndPdfToolTests()
+    {
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    private async Task<string> CreateTestPngAsync(string name, uint width = 64, uint height = 40)
+    {
+        var path = Path.Combine(_tempDir, name);
+        var pixels = new byte[4 * width * height];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 40;
+            pixels[i + 1] = 160;
+            pixels[i + 2] = 60;
+            pixels[i + 3] = 255;
+        }
+
+        using var bmp = SoftwareBitmap.CreateCopyFromBuffer(
+            pixels.AsBuffer(),
+            BitmapPixelFormat.Bgra8,
+            (int)width,
+            (int)height,
+            BitmapAlphaMode.Premultiplied);
+
+        await using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var ras = fs.AsRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
+        encoder.SetSoftwareBitmap(bmp);
+        await encoder.FlushAsync();
+        return path;
+    }
+
+    private string CreateTestPdf(string name, int pages = 3)
+    {
+        var path = Path.Combine(_tempDir, name);
+        using var doc = new PdfDocument();
+        for (var i = 0; i < pages; i++)
+        {
+            var page = doc.AddPage();
+            using var gfx = XGraphics.FromPdfPage(page);
+            gfx.DrawRectangle(XBrushes.SeaGreen, 20, 20, 100, 100);
+        }
+        doc.Save(path);
+        return path;
+    }
+
+    [Fact]
+    public async Task ImageResizeAndConvert_ProduceValidOutputDimensions()
+    {
+        var input = await CreateTestPngAsync("sample.png", 80, 40);
+        var resizedPath = Path.Combine(_tempDir, "resized.png");
+
+        var resizeTool = new ImageResizeTool();
+        var res = await resizeTool.ExecuteAsync(input, resizedPath, new Dictionary<string, object?>
+        {
+            ["mode"] = "Presets & Scale",
+            ["preset"] = "50% (Half Size)",
+            ["scalePercent"] = 50,
+        });
+
+        Assert.True(res.Success);
+        await using var fs = File.OpenRead(resizedPath);
+        using var ras = fs.AsRandomAccessStream();
+        var dec = await BitmapDecoder.CreateAsync(ras);
+        Assert.Equal(40u, dec.PixelWidth);
+        Assert.Equal(20u, dec.PixelHeight);
+    }
+
+    [Fact]
+    public async Task ImageCompressTool_AcceptsCommaDecimalTargetSize()
+    {
+        var input = await CreateTestPngAsync("comma.png", 120, 80);
+        var output = Path.Combine(_tempDir, "comma_out.png");
+
+        var tool = new ImageCompressTool();
+        var res = await tool.ExecuteAsync(input, output, new Dictionary<string, object?>
+        {
+            ["mode"] = "Target File Size",
+            ["targetSizeValue"] = "1,5",
+            ["targetSizeUnit"] = "MB",
+        });
+
+        Assert.True(res.Success);
+        Assert.True(File.Exists(output));
+    }
+
+    [Fact]
+    public async Task ImageToIcoTool_ProducesValidIcoHeader()
+    {
+        var input = await CreateTestPngAsync("icon.png", 64, 64);
+        var output = Path.Combine(_tempDir, "icon.ico");
+
+        var tool = new ImageToIcoTool();
+        var res = await tool.ExecuteAsync(input, output, new Dictionary<string, object?>());
+
+        Assert.True(res.Success);
+        var bytes = await File.ReadAllBytesAsync(output);
+        Assert.True(bytes.Length > 22);
+        Assert.Equal(0, bytes[0]);
+        Assert.Equal(0, bytes[1]);
+        Assert.Equal(1, bytes[2]); // ICO type = 1
+        Assert.Equal(0, bytes[3]);
+    }
+
+    [Fact]
+    public async Task PdfProtectAndUnlock_RoundTrip_Works()
+    {
+        var pdf = CreateTestPdf("plain.pdf", 2);
+        var protectedPdf = Path.Combine(_tempDir, "protected.pdf");
+        var unlockedPdf = Path.Combine(_tempDir, "unlocked.pdf");
+
+        var protect = new PdfProtectTool();
+        var res1 = await protect.ExecuteAsync(pdf, protectedPdf, new Dictionary<string, object?>
+        {
+            ["userPassword"] = "secret123",
+        });
+        Assert.True(res1.Success);
+
+        // Opening protected PDF with PdfSplitTool should return friendly error
+        var split = new PdfSplitTool();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            split.ExecuteAsync(protectedPdf, Path.Combine(_tempDir, "s.pdf"), new Dictionary<string, object?>()));
+
+        var unlock = new PdfUnlockTool();
+        var res2 = await unlock.ExecuteAsync(protectedPdf, unlockedPdf, new Dictionary<string, object?>
+        {
+            ["password"] = "secret123",
+        });
+        Assert.True(res2.Success);
+
+        using var opened = PdfReader.Open(unlockedPdf, PdfDocumentOpenMode.Import);
+        Assert.Equal(2, opened.PageCount);
+    }
+
+    [Fact]
+    public async Task PdfSplitAll_CreatesOnePdfPerPage()
+    {
+        var pdf = CreateTestPdf("multi.pdf", 3);
+        var folder = Path.Combine(_tempDir, "split_pages");
+
+        var tool = new PdfSplitAllTool();
+        var res = await tool.ExecuteAsync(pdf, folder, new Dictionary<string, object?>
+        {
+            ["format"] = "PDF (1 file per page)",
+        });
+
+        Assert.True(res.Success);
+        Assert.Equal(3, Directory.GetFiles(folder, "*.pdf").Length);
+    }
+}

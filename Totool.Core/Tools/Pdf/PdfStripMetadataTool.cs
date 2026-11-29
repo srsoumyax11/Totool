@@ -96,7 +96,7 @@ public sealed class PdfStripMetadataTool : ITool, IBatchTool, IMetadataInspector
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.15);
 
-        using var document = PdfReader.Open(inputPath, PdfDocumentOpenMode.Modify);
+        using var document = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Modify);
         var removeKeysRaw = ToolOptionHelper.GetString(options, "__removeMetadataKeys", string.Empty);
 
         if (!options.ContainsKey("__removeMetadataKeys"))

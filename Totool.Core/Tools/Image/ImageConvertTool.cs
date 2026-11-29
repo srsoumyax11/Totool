@@ -40,13 +40,6 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             Step = 5,
             VisibleWhen = opts => ToolOptionHelper.GetString(opts, "format", "PNG") == "JPEG",
         },
-        new()
-        {
-            Id = "stripMetadata",
-            Label = "Remove location & camera info (EXIF)",
-            Kind = ToolOptionKind.Toggle,
-            DefaultValue = false,
-        },
     ];
 
     public string GetDefaultOutputPath(string inputPath, IReadOnlyDictionary<string, object?> options)

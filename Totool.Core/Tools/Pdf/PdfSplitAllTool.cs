@@ -98,7 +98,7 @@ public sealed class PdfSplitAllTool : ITool, IToolPreview
 
         try
         {
-            using var input = PdfReader.Open(inputPath, PdfDocumentOpenMode.Import);
+            using var input = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Import);
             var format = ToolOptionHelper.GetString(options, "format", "PDF (1 file per page)");
             var summary = format == "PDF (1 file per page)"
                 ? $"Splitting into {input.PageCount} PDF file(s)"
@@ -119,7 +119,7 @@ public sealed class PdfSplitAllTool : ITool, IToolPreview
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        using var input = PdfReader.Open(inputPath, PdfDocumentOpenMode.Import);
+        using var input = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Import);
         var pageCount = input.PageCount;
         var width = Math.Max(3, pageCount.ToString(CultureInfo.InvariantCulture).Length);
         long totalOut = 0;
@@ -171,6 +171,7 @@ public sealed class PdfSplitAllTool : ITool, IToolPreview
                 DestinationWidth = targetWidth,
                 DestinationHeight = targetHeight,
                 BitmapEncoderId = encoderId,
+                BackgroundColor = Windows.UI.Color.FromArgb(255, 255, 255, 255),
             };
 
             var pageFile = Path.Combine(outputFolder, $"{stem}_page_{(i + 1).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0')}{ext}");

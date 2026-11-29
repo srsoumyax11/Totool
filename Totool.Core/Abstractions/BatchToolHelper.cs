@@ -25,6 +25,7 @@ internal static class BatchToolHelper
         long totalOrig = 0;
         long totalOut = 0;
         string? lastOut = null;
+        var processedCount = 0;
 
         for (var i = 0; i < inputPaths.Count; i++)
         {
@@ -55,7 +56,13 @@ internal static class BatchToolHelper
             totalOrig += res.OriginalBytes;
             totalOut += res.OutputBytes;
             lastOut = res.OutputPath;
+            processedCount++;
             progress?.Report((i + 1) / (double)inputPaths.Count);
+        }
+
+        if (processedCount == 0)
+        {
+            return ToolExecutionResult.Fail("None of the selected input files were found.");
         }
 
         return ToolExecutionResult.Ok(lastOut ?? outputFolder, totalOrig, totalOut);

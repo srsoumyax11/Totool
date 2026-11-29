@@ -159,7 +159,7 @@ public sealed class PdfCompressTool : ITool, IToolPreview, IBatchTool
         var grayscale = ToolOptionHelper.GetBool(options, "grayscale", false);
         var maxDimension = jpegQuality >= 80 ? 2400 : jpegQuality <= 50 ? 1100 : 1600;
 
-        var document = PdfReader.Open(inputPath, PdfDocumentOpenMode.Modify);
+        var document = PdfToolHelpers.OpenDocument(inputPath, PdfDocumentOpenMode.Modify);
         document.Options.FlateEncodeMode = PdfFlateEncodeMode.BestCompression;
         document.Options.UseFlateDecoderForJpegImages = PdfUseFlateDecoderForJpegImages.Never;
         document.Options.CompressContentStreams = true;
@@ -243,10 +243,12 @@ public sealed class PdfCompressTool : ITool, IToolPreview, IBatchTool
                         dict.Elements.SetInteger("/Height", working.PixelHeight);
                         dict.Elements.SetInteger("/Length", reencoded.Length);
                         dict.Elements.SetName("/Filter", "/DCTDecode");
-                        if (grayscale)
-                        {
-                            dict.Elements.SetName("/ColorSpace", "/DeviceGray");
-                        }
+                        // EncodeAsync always produces a 3-channel RGB/YCbCr JPEG; keep /ColorSpace in sync
+                        // so CMYK or grayscale source tags do not corrupt rendering.
+                        dict.Elements.SetName("/ColorSpace", "/DeviceRGB");
+                        dict.Elements.SetInteger("/BitsPerComponent", 8);
+                        dict.Elements.Remove("/DecodeParms");
+                        dict.Elements.Remove("/Decode");
                     }
                 }
                 finally

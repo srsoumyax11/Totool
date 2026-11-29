@@ -41,9 +41,14 @@ internal static class ToolDialogLauncher
 
                 app.Run(createWindow());
             }
-            catch
+            catch (Exception ex)
             {
                 exitCode = 1;
+                MessageBox.Show(
+                    $"Totool encountered an unexpected error:\n\n{ex.Message}",
+                    "Totool",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         });
 

@@ -36,10 +36,14 @@ public sealed class TotoolExplorerCommand : IExplorerCommand
         var path = TryGetFirstFilePath(psiItemArray);
         if (path is not null)
         {
-            var categories = ToolRegistry.Default.GetGroupedToolsForFile(path).Keys.ToList();
-            if (categories.Count == 1)
+            var specificCategories = ToolRegistry.Default
+                .GetGroupedToolsForFile(path)
+                .Keys
+                .Where(c => !string.Equals(c, "File", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (specificCategories.Count == 1)
             {
-                ppszName = $"Totool • {categories[0]}";
+                ppszName = $"Totool • {specificCategories[0]}";
                 return ShellHResult.S_OK;
             }
         }
@@ -135,10 +139,23 @@ public sealed class TotoolExplorerCommand : IExplorerCommand
         for (uint i = 0; i < count; i++)
         {
             items.GetItemAt(i, out var item);
-            item.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out var path);
-            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            if (item is null)
             {
-                list.Add(path);
+                continue;
+            }
+
+            try
+            {
+                if (item.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out var path) == ShellHResult.S_OK
+                    && !string.IsNullOrWhiteSpace(path)
+                    && File.Exists(path))
+                {
+                    list.Add(path);
+                }
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(item);
             }
         }
 
@@ -220,10 +237,22 @@ internal sealed class ToolActionExplorerCommand(ITool tool) : IExplorerCommand
 
         var exePath = TotoolExplorerCommand.GetHostExePath();
         var inputArgs = string.Join(" ", paths.Select(p => $"--input \"{p}\""));
+        var fullArgs = $"--tool {tool.Id} {inputArgs}";
+        if (paths.Count > 20 || fullArgs.Length > 2000)
+        {
+            var batchDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Totool");
+            Directory.CreateDirectory(batchDir);
+            var batchFile = Path.Combine(batchDir, $"batch_{Guid.NewGuid():N}.txt");
+            File.WriteAllLines(batchFile, paths, Encoding.UTF8);
+            fullArgs = $"--tool {tool.Id} --input-file \"{batchFile}\"";
+        }
+
         Process.Start(new ProcessStartInfo
         {
             FileName = exePath,
-            Arguments = $"--tool {tool.Id} {inputArgs}",
+            Arguments = fullArgs,
             UseShellExecute = true,
         });
 

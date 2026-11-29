@@ -139,7 +139,22 @@ public sealed class TotoolSettings
         }
 
         var json = JsonSerializer.Serialize(this, JsonOptions);
-        File.WriteAllText(path, json);
+        var tempPath = Path.Combine(
+            dir ?? Path.GetTempPath(),
+            $".settings_{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        catch
+        {
+            if (File.Exists(tempPath))
+            {
+                try { File.Delete(tempPath); } catch { /* best-effort cleanup */ }
+            }
+            throw;
+        }
 
         lock (CacheLock)
         {
