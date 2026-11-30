@@ -33,13 +33,14 @@ public sealed class TotoolExplorerCommand : IExplorerCommand
 
     public int GetTitle(IShellItemArray? psiItemArray, out string? ppszName)
     {
-        var path = TryGetFirstFilePath(psiItemArray);
-        if (path is not null)
+        var paths = TryGetSelectedFilePaths(psiItemArray);
+        if (paths.Count > 0)
         {
-            var specificCategories = ToolRegistry.Default
-                .GetGroupedToolsForFile(path)
-                .Keys
+            var specificCategories = ToolRegistry.Default.AllTools
+                .Where(t => IsToolVisibleForSelection(t, paths))
+                .Select(t => t.Category)
                 .Where(c => !string.Equals(c, "File", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
             if (specificCategories.Count == 1)
             {
@@ -91,11 +92,38 @@ public sealed class TotoolExplorerCommand : IExplorerCommand
         var settings = TotoolSettings.LoadCached();
         var anyTool = ToolRegistry.Default.AllTools.Any(t =>
             settings.IsToolEnabled(t.Id)
-            && (paths.Count == 1 || t is IBatchTool)
-            && paths.All(p => ToolRegistry.MatchesExtension(t, Path.GetExtension(p))));
+            && IsToolVisibleForSelection(t, paths));
 
         pCmdState = anyTool ? EXPCMDSTATE.ECS_ENABLED : EXPCMDSTATE.ECS_HIDDEN;
         return ShellHResult.S_OK;
+    }
+
+    internal static bool IsToolVisibleForSelection(ITool tool, IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0)
+        {
+            return false;
+        }
+
+        if (paths.Count > 1 && tool is not IBatchTool)
+        {
+            return false;
+        }
+
+        if (tool is IBatchTool batchTool)
+        {
+            if (paths.Count < 2 && batchTool.RequiresMultipleFiles)
+            {
+                return false;
+            }
+
+            if (!batchTool.SupportsSelection(paths))
+            {
+                return false;
+            }
+        }
+
+        return paths.All(p => ToolRegistry.MatchesExtension(tool, Path.GetExtension(p)));
     }
 
     public int Invoke(IShellItemArray? psiItemArray, IntPtr pbc) => ShellHResult.S_OK;
@@ -212,18 +240,9 @@ internal sealed class ToolActionExplorerCommand(ITool tool) : IExplorerCommand
         }
 
         var paths = TotoolExplorerCommand.TryGetSelectedFilePaths(psiItemArray);
-        if (paths.Count == 0
-            || (paths.Count > 1 && tool is not IBatchTool)
-            || (paths.Count < 2 && tool is IBatchTool { RequiresMultipleFiles: true }))
-        {
-            pCmdState = EXPCMDSTATE.ECS_HIDDEN;
-            return ShellHResult.S_OK;
-        }
-
-        var allMatch = paths.All(p =>
-            ToolRegistry.MatchesExtension(tool, Path.GetExtension(p)));
-
-        pCmdState = allMatch ? EXPCMDSTATE.ECS_ENABLED : EXPCMDSTATE.ECS_HIDDEN;
+        pCmdState = TotoolExplorerCommand.IsToolVisibleForSelection(tool, paths)
+            ? EXPCMDSTATE.ECS_ENABLED
+            : EXPCMDSTATE.ECS_HIDDEN;
         return ShellHResult.S_OK;
     }
 

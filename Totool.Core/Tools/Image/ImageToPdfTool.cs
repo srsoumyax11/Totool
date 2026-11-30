@@ -3,10 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using PdfSharp;
-using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using Totool.Core.Abstractions;
+using Totool.Core.Tools.Pdf;
 
 namespace Totool.Core.Tools.Image;
 
@@ -86,7 +85,7 @@ public sealed class ImageToPdfTool : ITool, IToolPreview, IBatchTool
         }
 
         var pageSizeChoice = ToolOptionHelper.GetString(options, "pageSize", "Fit to Image");
-        var marginPt = ResolveMargin(ToolOptionHelper.GetString(options, "margin", "None (0 pt)"));
+        var marginPt = PdfToolHelpers.ResolveMarginPoints(ToolOptionHelper.GetString(options, "margin", "None (0 pt)"));
         var lossless = ToolOptionHelper.GetString(options, "compression", "Balanced (Smaller PDF)")
             .StartsWith("Lossless", StringComparison.OrdinalIgnoreCase);
 
@@ -106,25 +105,7 @@ public sealed class ImageToPdfTool : ITool, IToolPreview, IBatchTool
 
             using var img = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
             var encodedBytes = await ImageToolHelpers.EncodeAsync(img, lossless ? ".png" : ".jpg", 85, cancellationToken).ConfigureAwait(false);
-
-            var page = document.AddPage();
-            ConfigurePageSize(page, pageSizeChoice, img.PixelWidth, img.PixelHeight, marginPt);
-
-            using (var gfx = XGraphics.FromPdfPage(page))
-            using (var imageStream = new MemoryStream(encodedBytes, 0, encodedBytes.Length, writable: false, publiclyVisible: true))
-            using (var xImg = XImage.FromStream(imageStream))
-            {
-                var availW = Math.Max(1, page.Width.Point - marginPt * 2);
-                var availH = Math.Max(1, page.Height.Point - marginPt * 2);
-
-                var scale = Math.Min(availW / img.PixelWidth, availH / img.PixelHeight);
-                var drawW = img.PixelWidth * scale;
-                var drawH = img.PixelHeight * scale;
-                var x = (page.Width.Point - drawW) / 2.0;
-                var y = (page.Height.Point - drawH) / 2.0;
-
-                gfx.DrawImage(xImg, x, y, drawW, drawH);
-            }
+            PdfToolHelpers.AddImagePage(document, encodedBytes, img.PixelWidth, img.PixelHeight, pageSizeChoice, marginPt);
 
             progress?.Report(0.8 * ((i + 1) / (double)inputPaths.Count));
         }
@@ -193,36 +174,5 @@ public sealed class ImageToPdfTool : ITool, IToolPreview, IBatchTool
         {
             SummaryText = $"{inputPaths.Count} pages • Est. {ImageToolHelpers.FormatBytes(totalEst)}",
         };
-    }
-
-    private static double ResolveMargin(string choice) =>
-        choice switch
-        {
-            "Small (20 pt)" => 20.0,
-            "Medium (40 pt)" => 40.0,
-            _ => 0.0,
-        };
-
-    private static void ConfigurePageSize(PdfPage page, string choice, int imgW, int imgH, double marginPt)
-    {
-        switch (choice)
-        {
-            case "A4 Portrait":
-                page.Size = PageSize.A4;
-                page.Orientation = PageOrientation.Portrait;
-                break;
-            case "A4 Landscape":
-                page.Size = PageSize.A4;
-                page.Orientation = PageOrientation.Landscape;
-                break;
-            case "Letter Portrait":
-                page.Size = PageSize.Letter;
-                page.Orientation = PageOrientation.Portrait;
-                break;
-            default:
-                page.Width = XUnit.FromPoint(imgW * 0.75 + marginPt * 2);
-                page.Height = XUnit.FromPoint(imgH * 0.75 + marginPt * 2);
-                break;
-        }
     }
 }

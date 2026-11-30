@@ -284,4 +284,37 @@ public sealed class ImageAndPdfToolTests : IDisposable
         Assert.False(overwriteRes.Success);
         Assert.Contains("cannot be overwritten", overwriteRes.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task PdfMergeTool_MixedImagesAndPdfs_RespectsSelectionOrderAndPageSize()
+    {
+        var merge = new PdfMergeTool();
+        Assert.False(merge.SupportsSelection(["a.jpg", "b.png"]));
+        Assert.False(merge.SupportsSelection(["only.pdf"]));
+        Assert.True(merge.SupportsSelection(["a.pdf", "b.pdf"]));
+        Assert.True(merge.SupportsSelection(["receipt.jpg", "invoice.pdf"]));
+
+        // Prefer first PDF stem for default batch output
+        var defaultOut = merge.GetDefaultBatchOutputPath(["receipt.jpg", Path.Combine(_tempDir, "invoice.pdf")], new Dictionary<string, object?>());
+        Assert.Equal("invoice_merged.pdf", Path.GetFileName(defaultOut));
+
+        var pdf = CreateTestPdf("invoice.pdf", 2);
+        var img = await CreateTestPngAsync("receipt.png", 120, 60);
+        var mergedPath = Path.Combine(_tempDir, "combined_mixed.pdf");
+
+        var res = await merge.ExecuteBatchAsync(
+            [pdf, img],
+            mergedPath,
+            new Dictionary<string, object?>
+            {
+                ["imagePageSize"] = "Match First PDF (Recommended)",
+                ["imageMargin"] = "Small (20 pt)",
+            });
+
+        Assert.True(res.Success);
+        using var opened = PdfReader.Open(mergedPath, PdfDocumentOpenMode.Import);
+        Assert.Equal(3, opened.PageCount);
+        // Image page (120x60 landscape) should match first PDF dimensions rotated to landscape
+        Assert.True(opened.Pages[2].Width.Point > opened.Pages[2].Height.Point);
+    }
 }

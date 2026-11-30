@@ -1202,6 +1202,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         {
             dict[key] = reader();
         }
+        dict["__hasImages"] = _inputPaths.Any(p => !string.Equals(Path.GetExtension(p), ".pdf", StringComparison.OrdinalIgnoreCase));
         if (_tool is IMetadataInspector && _metadataChecks.Count > 0)
         {
             dict["__removeMetadataKeys"] = string.Join(
@@ -1744,6 +1745,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
             {
                 _inputPaths.RemoveAt(index);
                 RebuildReorderList();
+                RefreshOptionVisibility();
                 RefreshDefaultOutputPathIfAuto();
                 SchedulePreviewRefresh(immediate: true);
             };

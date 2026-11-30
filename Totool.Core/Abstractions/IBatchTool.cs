@@ -21,6 +21,11 @@ public interface IBatchTool : ITool
     /// </summary>
     bool RequiresMultipleFiles => false;
 
+    /// <summary>
+    /// Optional selection-level filter when a tool supports mixed file types (e.g. PDFs + images).
+    /// </summary>
+    bool SupportsSelection(IReadOnlyList<string> inputPaths) => true;
+
     string GetDefaultBatchOutputPath(IReadOnlyList<string> inputPaths, IReadOnlyDictionary<string, object?> options);
 
     Task<ToolExecutionResult> ExecuteBatchAsync(
