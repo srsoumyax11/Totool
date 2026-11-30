@@ -172,4 +172,86 @@ public sealed class ImageAndPdfToolTests : IDisposable
         Assert.True(res.Success);
         Assert.Equal(3, Directory.GetFiles(folder, "*.pdf").Length);
     }
+
+    [Fact]
+    public async Task PdfCompressTool_TargetSize_NeverGrowsAndValidatesInput()
+    {
+        var pdf = CreateTestPdf("small.pdf", 2);
+        var outPdf = Path.Combine(_tempDir, "small_target.pdf");
+        var tool = new PdfCompressTool();
+
+        // Invalid target size (0) should fail cleanly
+        var bad = await tool.ExecuteAsync(pdf, outPdf, new Dictionary<string, object?>
+        {
+            ["mode"] = "Target File Size",
+            ["targetSizeValue"] = "0",
+            ["targetSizeUnit"] = "KB",
+        });
+        Assert.False(bad.Success);
+
+        // Comma decimal already larger than file -> Never-Grow Guard preserves original size
+        var ok = await tool.ExecuteAsync(pdf, outPdf, new Dictionary<string, object?>
+        {
+            ["mode"] = "Target File Size",
+            ["targetSizeValue"] = "1,5",
+            ["targetSizeUnit"] = "MB",
+        });
+        Assert.True(ok.Success);
+        Assert.Equal(new FileInfo(pdf).Length, new FileInfo(outPdf).Length);
+    }
+
+    [Fact]
+    public async Task PdfCompressTool_TargetSize_ShrinksImagePdf()
+    {
+        // Create a noisy 1200x900 PNG and convert to Lossless PDF so it is large enough to shrink
+        var imgPath = Path.Combine(_tempDir, "noisy.png");
+        const uint w = 1200, h = 900;
+        var pixels = new byte[4 * w * h];
+        var rng = new Random(42);
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = (byte)rng.Next(256);
+            pixels[i + 1] = (byte)rng.Next(256);
+            pixels[i + 2] = (byte)rng.Next(256);
+            pixels[i + 3] = 255;
+        }
+        using (var bmp = SoftwareBitmap.CreateCopyFromBuffer(
+            pixels.AsBuffer(),
+            BitmapPixelFormat.Bgra8,
+            (int)w,
+            (int)h,
+            BitmapAlphaMode.Premultiplied))
+        {
+            await using var fs = new FileStream(imgPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var ras = fs.AsRandomAccessStream();
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
+            encoder.SetSoftwareBitmap(bmp);
+            await encoder.FlushAsync();
+        }
+
+        var pdfPath = Path.Combine(_tempDir, "photo.pdf");
+        var toPdf = new ImageToPdfTool();
+        var pdfRes = await toPdf.ExecuteAsync(imgPath, pdfPath, new Dictionary<string, object?>
+        {
+            ["compression"] = "Balanced (Smaller PDF)",
+        });
+        Assert.True(pdfRes.Success);
+
+        var origBytes = new FileInfo(pdfPath).Length;
+        var targetKb = Math.Max(20, (int)(origBytes / 1024 / 3));
+        var compressedPath = Path.Combine(_tempDir, "photo_compressed.pdf");
+
+        var compress = new PdfCompressTool();
+        var compRes = await compress.ExecuteAsync(pdfPath, compressedPath, new Dictionary<string, object?>
+        {
+            ["mode"] = "Target File Size",
+            ["targetSizeValue"] = targetKb.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["targetSizeUnit"] = "KB",
+        });
+
+        Assert.True(compRes.Success);
+        Assert.True(compRes.OutputBytes < origBytes);
+        using var opened = PdfReader.Open(compressedPath, PdfDocumentOpenMode.Import);
+        Assert.Equal(1, opened.PageCount);
+    }
 }

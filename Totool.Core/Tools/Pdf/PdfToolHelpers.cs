@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 
@@ -11,6 +12,20 @@ internal static class PdfToolHelpers
         try
         {
             return PdfReader.Open(path, mode);
+        }
+        catch (PdfReaderException ex)
+        {
+            throw new InvalidOperationException(
+                "This PDF is password-protected or corrupted. Use \"Remove Password\" first if it is encrypted.",
+                ex);
+        }
+    }
+
+    public static PdfDocument OpenDocument(Stream stream, PdfDocumentOpenMode mode)
+    {
+        try
+        {
+            return PdfReader.Open(stream, mode);
         }
         catch (PdfReaderException ex)
         {
