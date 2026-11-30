@@ -40,6 +40,7 @@ public sealed class ToolRegistry
         new PdfUnlockTool(),
         new ZipExtractTool(),
         new JsonFormatTool(),
+        new OcrExtractTool(),
         new FileChecksumTool(),
     ]);
 

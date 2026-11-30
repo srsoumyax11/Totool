@@ -28,13 +28,15 @@ public sealed class CoreUtilityAndFileToolTests : IDisposable
     }
 
     [Fact]
-    public void ToolRegistry_ContainsAll19Tools_AndMatchesExtensions()
+    public void ToolRegistry_ContainsAll20Tools_AndMatchesExtensions()
     {
         var all = ToolRegistry.Default.AllTools;
-        Assert.Equal(19, all.Count);
+        Assert.Equal(20, all.Count);
         Assert.Contains(ToolRegistry.Default.GetToolsForFile("photo.png"), t => t.Id == "image.compress");
+        Assert.Contains(ToolRegistry.Default.GetToolsForFile("photo.png"), t => t.Id == "text.ocr");
         Assert.Contains(ToolRegistry.Default.GetToolsForFile("photo.png"), t => t.Id == "file.checksum");
         Assert.Contains(ToolRegistry.Default.GetToolsForFile("doc.pdf"), t => t.Id == "pdf.protect");
+        Assert.Contains(ToolRegistry.Default.GetToolsForFile("doc.pdf"), t => t.Id == "text.ocr");
         Assert.Contains(ToolRegistry.Default.GetToolsForFile("unknown.bin"), t => t.Id == "file.checksum");
     }
 

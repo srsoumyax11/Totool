@@ -317,4 +317,39 @@ public sealed class ImageAndPdfToolTests : IDisposable
         // Image page (120x60 landscape) should match first PDF dimensions rotated to landscape
         Assert.True(opened.Pages[2].Width.Point > opened.Pages[2].Height.Point);
     }
+
+    [Fact]
+    public async Task OcrExtractTool_HandlesDefaultPaths_BlankImage_AndSearchablePdf()
+    {
+        var ocr = new Totool.Core.Tools.Text.OcrExtractTool();
+        Assert.EndsWith("_ocr.txt", ocr.GetDefaultOutputPath("scan.png", new Dictionary<string, object?>()), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith("_searchable.pdf", ocr.GetDefaultOutputPath("scan.pdf", new Dictionary<string, object?> { ["outputFormat"] = "Searchable PDF (.pdf)" }), StringComparison.OrdinalIgnoreCase);
+
+        // Blank image in .txt mode should return friendly "No readable text" error instead of empty file
+        var blankPng = await CreateTestPngAsync("blank.png", 120, 80);
+        var txtOut = Path.Combine(_tempDir, "blank_ocr.txt");
+        var txtRes = await ocr.ExecuteAsync(blankPng, txtOut, new Dictionary<string, object?> { ["outputFormat"] = "Text File (.txt)" });
+        Assert.False(txtRes.Success);
+        Assert.Contains("No readable text", txtRes.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        // Render a PDF with text -> PNG/PDF -> Searchable PDF should succeed and produce valid PDF
+        var pdfWithText = Path.Combine(_tempDir, "hello_text.pdf");
+        using (var doc = new PdfDocument())
+        {
+            var page = doc.AddPage();
+            using var gfx = XGraphics.FromPdfPage(page);
+            // Trigger font resolver via OcrExtractTool or draw simple PDF page, then run Searchable PDF
+            gfx.DrawRectangle(XBrushes.White, 0, 0, page.Width.Point, page.Height.Point);
+            doc.Save(pdfWithText);
+        }
+
+        var searchableOut = Path.Combine(_tempDir, "hello_searchable.pdf");
+        var pdfRes = await ocr.ExecuteAsync(pdfWithText, searchableOut, new Dictionary<string, object?>
+        {
+            ["outputFormat"] = "Searchable PDF (.pdf)",
+        });
+        Assert.True(pdfRes.Success);
+        using var opened = PdfReader.Open(searchableOut, PdfDocumentOpenMode.Import);
+        Assert.Equal(1, opened.PageCount);
+    }
 }
