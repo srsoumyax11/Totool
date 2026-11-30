@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,10 +13,21 @@ namespace Totool.Core.Tools.Image;
 
 internal static class ImageToolHelpers
 {
+    private const int WincodecErrComponentNotFound = unchecked((int)0x88982F50);
+
     public static readonly IReadOnlyList<string> SupportedExtensions =
     [
-        ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif", ".gif",
+        ".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".bmp", ".tiff", ".tif", ".gif",
     ];
+
+    public static bool IsDecodeOnlyExtension(string? extension) =>
+        extension?.ToLowerInvariant() is ".webp" or ".heic" or ".heif";
+
+    public static string ResolveFormatPreservingExtension(string inputPath)
+    {
+        var ext = Path.GetExtension(inputPath);
+        return IsDecodeOnlyExtension(ext) ? ".jpg" : ext;
+    }
 
     public static string ResolveOutputExtension(string inputPath, string formatChoice) =>
         formatChoice.ToUpperInvariant() switch
@@ -27,7 +39,7 @@ internal static class ImageToolHelpers
             "GIF" => ".gif",
             _ => Path.GetExtension(inputPath).ToLowerInvariant() switch
             {
-                ".bmp" or ".tiff" or ".tif" or ".webp" => ".jpg",
+                ".bmp" or ".tiff" or ".tif" or ".webp" or ".heic" or ".heif" => ".jpg",
                 var ext => ext,
             },
         };
@@ -42,13 +54,29 @@ internal static class ImageToolHelpers
             _ => BitmapEncoder.JpegEncoderId,
         };
 
+    public static async Task<BitmapDecoder> OpenDecoderAsync(
+        IRandomAccessStream ras,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+        }
+        catch (COMException ex) when (ex.HResult == WincodecErrComponentNotFound)
+        {
+            throw new InvalidOperationException(
+                "This image format requires Microsoft's free 'HEIF Image Extensions' from the Microsoft Store to decode.",
+                ex);
+        }
+    }
+
     public static async Task<(int Width, int Height)> IdentifyDimensionsAsync(
         string inputPath,
         CancellationToken cancellationToken = default)
     {
         await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var ras = fs.AsRandomAccessStream();
-        var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+        var decoder = await OpenDecoderAsync(ras, cancellationToken).ConfigureAwait(false);
         return ((int)decoder.PixelWidth, (int)decoder.PixelHeight);
     }
 
@@ -58,7 +86,7 @@ internal static class ImageToolHelpers
     {
         await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var ras = fs.AsRandomAccessStream();
-        var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+        var decoder = await OpenDecoderAsync(ras, cancellationToken).ConfigureAwait(false);
         return await decoder.GetSoftwareBitmapAsync(
                 BitmapPixelFormat.Bgra8,
                 BitmapAlphaMode.Premultiplied,
@@ -74,7 +102,7 @@ internal static class ImageToolHelpers
     {
         using var ms = new MemoryStream(rawBytes, writable: false);
         using var ras = ms.AsRandomAccessStream();
-        var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+        var decoder = await OpenDecoderAsync(ras, cancellationToken).ConfigureAwait(false);
         return await decoder.GetSoftwareBitmapAsync(
                 BitmapPixelFormat.Bgra8,
                 BitmapAlphaMode.Premultiplied,

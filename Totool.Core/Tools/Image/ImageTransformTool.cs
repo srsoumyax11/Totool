@@ -47,7 +47,7 @@ public sealed class ImageTransformTool : ITool, IToolPreview, IBatchTool
     {
         var dir = Path.GetDirectoryName(inputPath) ?? string.Empty;
         var stem = Path.GetFileNameWithoutExtension(inputPath);
-        var ext = Path.GetExtension(inputPath);
+        var ext = ImageToolHelpers.ResolveFormatPreservingExtension(inputPath);
         return OutputPathHelper.GetUniqueFilePath(Path.Combine(dir, $"{stem}_rotated{ext}"));
     }
 
@@ -72,6 +72,11 @@ public sealed class ImageTransformTool : ITool, IToolPreview, IBatchTool
         if (!File.Exists(inputPath))
         {
             return ToolExecutionResult.Fail($"Input file not found: {inputPath}");
+        }
+
+        if (ImageToolHelpers.IsDecodeOnlyExtension(Path.GetExtension(outputPath)))
+        {
+            return ToolExecutionResult.Fail("HEIC, HEIF, and WebP files cannot be overwritten in-place; save as a new file instead.");
         }
 
         var actions = ParseActions(options);

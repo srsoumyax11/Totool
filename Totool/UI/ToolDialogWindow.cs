@@ -375,11 +375,15 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         pathGrid.Children.Add(browseButton);
         root.Children.Add(pathGrid);
 
+        var canOverwrite = !_isBatchCombinedFileMode
+            && tool.SupportsOverwrite
+            && !inputPaths.Any(p => ToolRegistry.IsDecodeOnlyImageExtension(Path.GetExtension(p)));
+
         _overwriteBox = new CheckBox
         {
             Content = _isBatchFolderMode ? "Overwrite original files" : "Overwrite original file",
             Margin = new Thickness(0, 2, 0, 12),
-            Visibility = _isBatchCombinedFileMode || !tool.SupportsOverwrite ? Visibility.Collapsed : Visibility.Visible,
+            Visibility = canOverwrite ? Visibility.Visible : Visibility.Collapsed,
         };
         _overwriteBox.Checked += (_, _) =>
         {

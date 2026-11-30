@@ -132,9 +132,9 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         }
 
         var outputExt = Path.GetExtension(outputPath);
-        if (string.Equals(outputExt, ".webp", StringComparison.OrdinalIgnoreCase))
+        if (ImageToolHelpers.IsDecodeOnlyExtension(outputExt))
         {
-            return ToolExecutionResult.Fail("WebP files cannot be overwritten in-place; save as a new JPEG file instead.");
+            return ToolExecutionResult.Fail("HEIC, HEIF, and WebP files cannot be overwritten in-place; save as a new JPEG file instead.");
         }
 
         var targetExt = !string.IsNullOrWhiteSpace(outputExt)

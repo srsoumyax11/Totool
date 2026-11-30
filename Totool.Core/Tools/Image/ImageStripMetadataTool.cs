@@ -39,7 +39,7 @@ public sealed class ImageStripMetadataTool : ITool, IToolPreview, IBatchTool, IM
     {
         var dir = Path.GetDirectoryName(inputPath) ?? string.Empty;
         var stem = Path.GetFileNameWithoutExtension(inputPath);
-        var ext = Path.GetExtension(inputPath);
+        var ext = ImageToolHelpers.ResolveFormatPreservingExtension(inputPath);
         return OutputPathHelper.GetUniqueFilePath(Path.Combine(dir, $"{stem}_clean{ext}"));
     }
 
@@ -67,7 +67,7 @@ public sealed class ImageStripMetadataTool : ITool, IToolPreview, IBatchTool, IM
         {
             await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var ras = fs.AsRandomAccessStream();
-            var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+            var decoder = await ImageToolHelpers.OpenDecoderAsync(ras, cancellationToken).ConfigureAwait(false);
             var props = await decoder.BitmapProperties.GetPropertiesAsync(KnownProperties.Select(p => p.Key))
                 .AsTask(cancellationToken).ConfigureAwait(false);
 
@@ -86,6 +86,10 @@ public sealed class ImageStripMetadataTool : ITool, IToolPreview, IBatchTool, IM
             }
             return items;
         }
+        catch (InvalidOperationException)
+        {
+            throw;
+        }
         catch
         {
             return [];
@@ -102,6 +106,11 @@ public sealed class ImageStripMetadataTool : ITool, IToolPreview, IBatchTool, IM
         if (!File.Exists(inputPath))
         {
             return ToolExecutionResult.Fail($"Input file not found: {inputPath}");
+        }
+
+        if (ImageToolHelpers.IsDecodeOnlyExtension(Path.GetExtension(outputPath)))
+        {
+            return ToolExecutionResult.Fail("HEIC, HEIF, and WebP files cannot be overwritten in-place; save as a new file instead.");
         }
 
         var originalBytes = new FileInfo(inputPath).Length;
@@ -136,12 +145,19 @@ public sealed class ImageStripMetadataTool : ITool, IToolPreview, IBatchTool, IM
             return null;
         }
 
-        var items = await InspectMetadataAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        var summary = items.Count == 0
-            ? "No EXIF/XMP metadata detected"
-            : $"{items.Count} metadata tag(s) will be removed";
+        try
+        {
+            var items = await InspectMetadataAsync(inputPath, cancellationToken).ConfigureAwait(false);
+            var summary = items.Count == 0
+                ? "No EXIF/XMP metadata detected"
+                : $"{items.Count} metadata tag(s) will be removed";
 
-        return new ToolPreviewResult { SummaryText = summary };
+            return new ToolPreviewResult { SummaryText = summary };
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new ToolPreviewResult { SummaryText = ex.Message };
+        }
     }
 
     private static string FormatValue(object value) =>

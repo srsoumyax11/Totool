@@ -62,6 +62,9 @@ public sealed class ToolRegistry
             .ToList();
     }
 
+    public static bool IsDecodeOnlyImageExtension(string? extension) =>
+        ImageToolHelpers.IsDecodeOnlyExtension(extension);
+
     public static bool MatchesExtension(ITool tool, string? extension)
     {
         if (tool.SupportedExtensions.Contains("*", StringComparer.OrdinalIgnoreCase))

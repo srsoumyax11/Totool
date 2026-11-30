@@ -254,4 +254,34 @@ public sealed class ImageAndPdfToolTests : IDisposable
         using var opened = PdfReader.Open(compressedPath, PdfDocumentOpenMode.Import);
         Assert.Equal(1, opened.PageCount);
     }
+
+    [Fact]
+    public async Task HeicAndHeif_RouteToImageTools_MapToJpg_AndBlockOverwrite()
+    {
+        var toolsForHeic = Totool.Core.ToolRegistry.Default.GetToolsForFile("photo.heic");
+        Assert.Contains(toolsForHeic, t => t.Id == ImageCompressTool.ToolId);
+        Assert.Contains(toolsForHeic, t => t.Id == ImageResizeTool.ToolId);
+        Assert.Contains(toolsForHeic, t => t.Id == ImageConvertTool.ToolId);
+        Assert.Contains(toolsForHeic, t => t.Id == ImageTransformTool.ToolId);
+        Assert.Contains(toolsForHeic, t => t.Id == ImageStripMetadataTool.ToolId);
+        Assert.True(Totool.Core.ToolRegistry.IsDecodeOnlyImageExtension(".heic"));
+        Assert.True(Totool.Core.ToolRegistry.IsDecodeOnlyImageExtension(".heif"));
+
+        var emptyOpts = new Dictionary<string, object?>();
+        Assert.EndsWith(".jpg", new ImageCompressTool().GetDefaultOutputPath("photo.heic", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".jpg", new ImageResizeTool().GetDefaultOutputPath("photo.heic", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".jpg", new ImageTransformTool().GetDefaultOutputPath("photo.heif", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".jpg", new ImageStripMetadataTool().GetDefaultOutputPath("photo.heic", emptyOpts), StringComparison.OrdinalIgnoreCase);
+
+        // BMP/TIFF should preserve their format on Resize/Rotate/Strip
+        Assert.EndsWith(".bmp", new ImageResizeTool().GetDefaultOutputPath("photo.bmp", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".tiff", new ImageTransformTool().GetDefaultOutputPath("photo.tiff", emptyOpts), StringComparison.OrdinalIgnoreCase);
+
+        // Overwrite guard on decode-only extensions
+        var dummyHeic = Path.Combine(_tempDir, "sample.heic");
+        await File.WriteAllBytesAsync(dummyHeic, [1, 2, 3]);
+        var overwriteRes = await new ImageResizeTool().ExecuteAsync(dummyHeic, dummyHeic, emptyOpts);
+        Assert.False(overwriteRes.Success);
+        Assert.Contains("cannot be overwritten", overwriteRes.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
 }
