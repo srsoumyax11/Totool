@@ -58,6 +58,15 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             ],
             VisibleWhen = opts => ToolOptionHelper.GetString(opts, "format", "PNG") != "ICO",
         },
+        new()
+        {
+            Id = "svgSize",
+            Label = "SVG Render Size",
+            Kind = ToolOptionKind.Dropdown,
+            DefaultValue = "1024 px (Standard)",
+            Choices = ["1024 px (Standard)", "2048 px (High)", "4096 px (4K)"],
+            VisibleWhen = opts => ToolOptionHelper.GetBool(opts, "__hasSvg", false),
+        },
     ];
 
     public string GetDefaultOutputPath(string inputPath, IReadOnlyDictionary<string, object?> options)
@@ -94,7 +103,8 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.1);
 
-        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        var svgMaxDim = ResolveSvgRenderSize(options);
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, svgMaxDim, cancellationToken).ConfigureAwait(false);
         progress?.Report(0.45);
 
         var (encoded, working) = await ConvertAndEncodeAsync(source, inputPath, options, cancellationToken).ConfigureAwait(false);
@@ -120,7 +130,8 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
         }
 
         var formatChoice = ToolOptionHelper.GetString(options, "format", "PNG");
-        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        var svgMaxDim = ResolveSvgRenderSize(options);
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, svgMaxDim, cancellationToken).ConfigureAwait(false);
         var (encoded, resized) = await ConvertAndEncodeAsync(source, inputPath, options, cancellationToken).ConfigureAwait(false);
 
         try
@@ -209,4 +220,12 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
         targetH = (uint)Math.Max(1, Math.Round(origH * scale));
         return true;
     }
+
+    private static int ResolveSvgRenderSize(IReadOnlyDictionary<string, object?> options) =>
+        ToolOptionHelper.GetString(options, "svgSize", "1024 px (Standard)") switch
+        {
+            "2048 px (High)" => 2048,
+            "4096 px (4K)" => 4096,
+            _ => SvgRasterizer.DefaultMaxDimension,
+        };
 }

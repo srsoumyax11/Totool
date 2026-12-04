@@ -2,6 +2,20 @@
 
 All notable changes to **Totool** are documented in this file.
 
+## [0.1.8] - 2026-12-04
+
+### Added
+- **Universal Image Formats (`11 / 11` everyday groups):** Added `.heic`, `.heif`, `.avif`, `.jfif`, `.ico` (extracting the largest icon frame), and `.svg` vector-to-raster support (`1024 px` / `2048 px` / `4096 px`).
+- **Convert Format Upgrades (`Totool.Core`):** Added `ICO` as a target format and optional `Resolution` scaling (`1080p`, `720p`, `50%`) inside **Convert Format**.
+- **PDF Compress to Target Size (`Totool.Core`):** Added `Target File Size (KB / MB)` mode with binary search, progressive downscaling, comma-decimal support, and Never-Grow Guard.
+- **Mixed Images + PDFs Merge (`Totool.Core` & `Totool.ShellExtension`):** Combine `.pdf` files and images together in drag-and-drop order with customizable `Image Page Size` (`Match First PDF`, `Fit to Image`, `A4`, `Letter`) and `Image Margin`.
+- **Offline OCR (`Totool.Core`):** Added **Extract Text (OCR)** for images and scanned PDFs supporting `.txt` export, **Searchable PDF (.pdf)** with an invisible selectable text layer, and an **OCR Language** picker.
+
+### Improved & Fixed
+- **White Background for Transparent → JPEG:** Transparent `.png`, `.svg`, `.ico`, and `.webp` images now composite onto white (`#FFFFFF`) instead of black when exported as `.jpg`.
+- **Faster Explorer Right-Click (`Totool.ShellExtension`):** Added short-lived selection caching across subcommands to eliminate redundant COM enumeration on right-click.
+- **Instant Checksum Report Save (`Totool.Core` & `Totool`):** Reuses already-computed hashes when saving `.txt` reports instead of hashing large files twice.
+
 ## [0.1.7] - 2026-11-29
 
 ### Fixed

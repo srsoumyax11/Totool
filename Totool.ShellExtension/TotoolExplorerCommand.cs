@@ -30,6 +30,11 @@ internal static class ShellHResult
 public sealed class TotoolExplorerCommand : IExplorerCommand
 {
     private static readonly Guid CommandGuid = new("7F4D8C10-2B3A-4E91-9A11-5E8C01A4B201");
+    private static readonly object SelectionCacheLock = new();
+    private static IntPtr _cachedArrayPtr;
+    private static uint _cachedArrayCount;
+    private static long _cachedTimestampTicks;
+    private static IReadOnlyList<string> _cachedPaths = [];
 
     public int GetTitle(IShellItemArray? psiItemArray, out string? ppszName)
     {
@@ -163,31 +168,59 @@ public sealed class TotoolExplorerCommand : IExplorerCommand
             return [];
         }
 
-        var list = new List<string>((int)Math.Min(count, 100));
-        for (uint i = 0; i < count; i++)
+        var ptr = Marshal.GetIUnknownForObject(items);
+        try
         {
-            items.GetItemAt(i, out var item);
-            if (item is null)
+            var nowTicks = Environment.TickCount64;
+            lock (SelectionCacheLock)
             {
-                continue;
-            }
-
-            try
-            {
-                if (item.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out var path) == ShellHResult.S_OK
-                    && !string.IsNullOrWhiteSpace(path)
-                    && File.Exists(path))
+                if (_cachedArrayPtr == ptr
+                    && _cachedArrayCount == count
+                    && (nowTicks - _cachedTimestampTicks) < 400)
                 {
-                    list.Add(path);
+                    return _cachedPaths;
                 }
             }
-            finally
-            {
-                Marshal.ReleaseComObject(item);
-            }
-        }
 
-        return list;
+            var list = new List<string>((int)Math.Min(count, 100));
+            for (uint i = 0; i < count; i++)
+            {
+                items.GetItemAt(i, out var item);
+                if (item is null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (item.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out var path) == ShellHResult.S_OK
+                        && !string.IsNullOrWhiteSpace(path)
+                        && File.Exists(path))
+                    {
+                        list.Add(path);
+                    }
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(item);
+                }
+            }
+
+            var result = list.AsReadOnly();
+            lock (SelectionCacheLock)
+            {
+                _cachedArrayPtr = ptr;
+                _cachedArrayCount = count;
+                _cachedTimestampTicks = Environment.TickCount64;
+                _cachedPaths = result;
+            }
+
+            return result;
+        }
+        finally
+        {
+            Marshal.Release(ptr);
+        }
     }
 
     internal static string GetHostExePath()

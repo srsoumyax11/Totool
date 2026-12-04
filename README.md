@@ -40,20 +40,20 @@ That's why I built **Totool**:
 
 ---
 
-## Included Tools (19 Utilities)
+## Included Tools (20 Utilities)
 
-### Image (`.png`, `.jpg`, `.jpeg`, `.webp` *(read)*, `.bmp`, `.tiff`, `.gif`)
+### Image (`.png`, `.jpg`, `.jpeg`, `.jfif`, `.webp`, `.heic`, `.heif`, `.avif`, `.ico`, `.svg`, `.bmp`, `.tiff`, `.gif`)
 - **Compress** — Quality presets, custom slider, **Target KB/MB size**, and a **Never-Grow Guard** so compressed files are never larger than the original.
-- **Resize** — Presets (`1080p`, `720p`, `50%`, `25%`), custom scale %, or custom width/height with live aspect-ratio lock.
-- **Convert Format** — Convert between `PNG`, `JPEG`, `BMP`, `TIFF`, and `GIF`.
+- **Resize** — Presets (`1080p`, `720p`, `50%`, `25%`), custom scale % (`10%–200%`), or custom width/height with live aspect-ratio lock.
+- **Convert Format** — Convert between `PNG`, `JPEG`, `BMP`, `TIFF`, `GIF`, and `ICO` (with optional resolution scaling & SVG render size).
 - **Rotate / Flip** — Rotate left/right or flip horizontally/vertically with live preview.
 - **Convert to PDF** — Turn one or multiple images (drag-and-drop reorder) into a PDF.
 - **Convert to ICO** — Create multi-resolution Windows `.ico` files (`16`, `32`, `48`, `256`).
 - **Strip Metadata** — Inspect and selectively remove EXIF, GPS location, and camera info.
 
 ### PDF (`.pdf`)
-- **Compress** — Re-compress streams and embedded images (with optional grayscale).
-- **Merge PDFs** — Combine multiple PDFs with drag-and-drop reordering and thumbnails.
+- **Compress** — Re-compress streams and embedded images by preset, quality, or **Target KB/MB size** (with optional grayscale).
+- **Merge PDFs** — Combine multiple PDFs (or mixed PDFs + images) with drag-and-drop reordering, thumbnails, and customizable image page size & margins.
 - **Extract Pages** — Extract specific ranges (`1-3, 5`), odd pages, or even pages.
 - **Split All Pages** — Export every page into 1-page PDFs or `PNG`/`JPEG` images inside an auto-named folder.
 - **Rotate Pages** & **Reverse Pages** — Rotate all pages or reverse page order in one click.
@@ -63,6 +63,7 @@ That's why I built **Totool**:
 ### Archive, Text & File
 - **Extract ZIP** (`.zip`) — Extract archives cleanly with Zip-Slip path-traversal protection.
 - **Format / Minify JSON** (`.json`) — Validate and pretty-print or minify JSON files.
+- **Extract Text (OCR)** (Images & `.pdf`) — Extract text offline via Windows OCR into `.txt` or a **Searchable PDF**.
 - **Checksum / Hash** (`*` All files) — Streaming `SHA-256`, `SHA-512`, `SHA-1`, `MD5`, and `CRC32` with one-click Copy, paste-to-verify, and `.txt` report export.
 
 ---

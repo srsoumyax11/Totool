@@ -64,6 +64,15 @@ public sealed class CoreUtilityAndFileToolTests : IDisposable
         Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", entries.Single(e => e.Algorithm == "SHA-256").Value);
         Assert.Equal("900150983cd24fb0d6963f7d28e17f72", entries.Single(e => e.Algorithm == "MD5").Value);
         Assert.Equal("352441c2", entries.Single(e => e.Algorithm == "CRC32").Value);
+
+        // Saving report with precomputed checksums should succeed without re-hashing
+        var reportPath = Path.Combine(_tempDir, "report.txt");
+        var saveRes = await tool.ExecuteAsync(path, reportPath, new Dictionary<string, object?>
+        {
+            ["__precomputedChecksums"] = entries,
+        });
+        Assert.True(saveRes.Success);
+        Assert.Contains("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", await File.ReadAllTextAsync(reportPath));
     }
 
     [Fact]

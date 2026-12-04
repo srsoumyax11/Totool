@@ -108,7 +108,11 @@ public sealed class FileChecksumTool : IChecksumInspector
         }
 
         var fileInfo = new FileInfo(inputPath);
-        var entries = await ComputeChecksumsAsync(inputPath, progress, cancellationToken).ConfigureAwait(false);
+        var entries = options.TryGetValue("__precomputedChecksums", out var cachedRaw)
+            && cachedRaw is IReadOnlyList<ChecksumEntry> cachedEntries
+            && cachedEntries.Count > 0
+            ? cachedEntries
+            : await ComputeChecksumsAsync(inputPath, progress, cancellationToken).ConfigureAwait(false);
 
         var sb = new StringBuilder();
         sb.AppendLine(CultureInfo.InvariantCulture, $"File: {fileInfo.Name}");

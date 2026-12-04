@@ -42,17 +42,39 @@ public sealed class OcrExtractTool : ITool, IToolPreview
 
     public IReadOnlyList<string> SupportedExtensions => AllSupportedExtensions;
 
-    public IReadOnlyList<ToolOptionDescriptor> Options { get; } =
-    [
-        new()
+    public IReadOnlyList<ToolOptionDescriptor> Options { get; } = BuildOptions();
+
+    private static IReadOnlyList<ToolOptionDescriptor> BuildOptions()
+    {
+        var languages = new List<string> { "Auto (System Language)" };
+        foreach (var lang in OcrEngine.AvailableRecognizerLanguages)
         {
-            Id = "outputFormat",
-            Label = "Output Format",
-            Kind = ToolOptionKind.Dropdown,
-            DefaultValue = "Text File (.txt)",
-            Choices = ["Text File (.txt)", "Searchable PDF (.pdf)"],
-        },
-    ];
+            if (!languages.Contains(lang.DisplayName, StringComparer.OrdinalIgnoreCase))
+            {
+                languages.Add(lang.DisplayName);
+            }
+        }
+
+        return
+        [
+            new()
+            {
+                Id = "outputFormat",
+                Label = "Output Format",
+                Kind = ToolOptionKind.Dropdown,
+                DefaultValue = "Text File (.txt)",
+                Choices = ["Text File (.txt)", "Searchable PDF (.pdf)"],
+            },
+            new()
+            {
+                Id = "language",
+                Label = "OCR Language",
+                Kind = ToolOptionKind.Dropdown,
+                DefaultValue = "Auto (System Language)",
+                Choices = languages,
+            },
+        ];
+    }
 
     public string GetDefaultOutputPath(string inputPath, IReadOnlyDictionary<string, object?> options)
     {
@@ -76,7 +98,8 @@ public sealed class OcrExtractTool : ITool, IToolPreview
             return ToolExecutionResult.Fail($"Input file not found: {inputPath}");
         }
 
-        var engine = CreateOcrEngine();
+        var languageChoice = ToolOptionHelper.GetString(options, "language", "Auto (System Language)");
+        var engine = CreateOcrEngine(languageChoice);
         if (engine is null)
         {
             return ToolExecutionResult.Fail(
@@ -208,7 +231,8 @@ public sealed class OcrExtractTool : ITool, IToolPreview
             return null;
         }
 
-        var engine = CreateOcrEngine();
+        var languageChoice = ToolOptionHelper.GetString(options, "language", "Auto (System Language)");
+        var engine = CreateOcrEngine(languageChoice);
         if (engine is null)
         {
             return new ToolPreviewResult
@@ -258,8 +282,23 @@ public sealed class OcrExtractTool : ITool, IToolPreview
         }
     }
 
-    private static OcrEngine? CreateOcrEngine()
+    private static OcrEngine? CreateOcrEngine(string languageChoice)
     {
+        if (!string.IsNullOrWhiteSpace(languageChoice)
+            && !string.Equals(languageChoice, "Auto (System Language)", StringComparison.OrdinalIgnoreCase))
+        {
+            var matched = OcrEngine.AvailableRecognizerLanguages.FirstOrDefault(
+                l => string.Equals(l.DisplayName, languageChoice, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+            {
+                var selected = OcrEngine.TryCreateFromLanguage(matched);
+                if (selected is not null)
+                {
+                    return selected;
+                }
+            }
+        }
+
         var engine = OcrEngine.TryCreateFromUserProfileLanguages();
         if (engine is not null)
         {

@@ -1203,6 +1203,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
             dict[key] = reader();
         }
         dict["__hasImages"] = _inputPaths.Any(p => !string.Equals(Path.GetExtension(p), ".pdf", StringComparison.OrdinalIgnoreCase));
+        dict["__hasSvg"] = _inputPaths.Any(p => string.Equals(Path.GetExtension(p), ".svg", StringComparison.OrdinalIgnoreCase));
         if (_tool is IMetadataInspector && _metadataChecks.Count > 0)
         {
             dict["__removeMetadataKeys"] = string.Join(
@@ -1454,6 +1455,10 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         _cts = new CancellationTokenSource();
         var options = ReadCurrentOptions();
         options["__overwrite"] = _overwriteBox.IsChecked == true;
+        if (_computedChecksums.Count > 0)
+        {
+            options["__precomputedChecksums"] = _computedChecksums;
+        }
         var progress = new Progress<double>(p => _progressBar.Value = Math.Clamp(p, 0, 1));
 
         try

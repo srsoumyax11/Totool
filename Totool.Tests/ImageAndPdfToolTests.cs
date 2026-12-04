@@ -365,6 +365,52 @@ public sealed class ImageAndPdfToolTests : IDisposable
 
         var overwriteRes = await new ImageResizeTool().ExecuteAsync(svgPath, svgPath, new Dictionary<string, object?>());
         Assert.False(overwriteRes.Success);
+
+        // Transparent SVG -> JPEG should composite onto white (not black) and honor 2048 px svgSize
+        var outJpg = Path.Combine(_tempDir, "logo_white.jpg");
+        var jpgRes = await convert.ExecuteAsync(svgPath, outJpg, new Dictionary<string, object?>
+        {
+            ["format"] = "JPEG",
+            ["svgSize"] = "2048 px (High)",
+        });
+        Assert.True(jpgRes.Success);
+
+        await using var svgJpgFs = File.OpenRead(outJpg);
+        using var svgJpgRas = svgJpgFs.AsRandomAccessStream();
+        var svgJpgDec = await BitmapDecoder.CreateAsync(svgJpgRas);
+        Assert.Equal(2048u, svgJpgDec.PixelWidth);
+    }
+
+    [Fact]
+    public async Task TransparentPngToJpeg_CompositesOntoWhiteBackground()
+    {
+        var path = Path.Combine(_tempDir, "transparent.png");
+        var pixels = new byte[4 * 32 * 32]; // All zeros = 100% transparent
+        using (var bmp = SoftwareBitmap.CreateCopyFromBuffer(
+            pixels.AsBuffer(),
+            BitmapPixelFormat.Bgra8,
+            32,
+            32,
+            BitmapAlphaMode.Premultiplied))
+        {
+            await using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var ras = fs.AsRandomAccessStream();
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
+            encoder.SetSoftwareBitmap(bmp);
+            await encoder.FlushAsync();
+        }
+
+        var jpgOut = Path.Combine(_tempDir, "transparent.jpg");
+        var res = await new ImageConvertTool().ExecuteAsync(path, jpgOut, new Dictionary<string, object?> { ["format"] = "JPEG" });
+        Assert.True(res.Success);
+
+        await using var jfs = File.OpenRead(jpgOut);
+        using var jras = jfs.AsRandomAccessStream();
+        var jdec = await BitmapDecoder.CreateAsync(jras);
+        using var decoded = await jdec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+        var outPixels = new byte[4 * decoded.PixelWidth * decoded.PixelHeight];
+        decoded.CopyToBuffer(outPixels.AsBuffer());
+        Assert.True(outPixels[0] >= 250 && outPixels[1] >= 250 && outPixels[2] >= 250);
     }
 
     [Fact]

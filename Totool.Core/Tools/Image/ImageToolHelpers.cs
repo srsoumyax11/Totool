@@ -98,14 +98,20 @@ internal static class ImageToolHelpers
             : ((int)decoder.PixelWidth, (int)decoder.PixelHeight);
     }
 
+    public static Task<SoftwareBitmap> LoadSoftwareBitmapAsync(
+        string inputPath,
+        CancellationToken cancellationToken = default) =>
+        LoadSoftwareBitmapAsync(inputPath, SvgRasterizer.DefaultMaxDimension, cancellationToken);
+
     public static async Task<SoftwareBitmap> LoadSoftwareBitmapAsync(
         string inputPath,
+        int maxSvgDimension,
         CancellationToken cancellationToken = default)
     {
         var ext = Path.GetExtension(inputPath);
         if (string.Equals(ext, ".svg", StringComparison.OrdinalIgnoreCase))
         {
-            return await SvgRasterizer.LoadAsSoftwareBitmapAsync(inputPath, cancellationToken: cancellationToken)
+            return await SvgRasterizer.LoadAsSoftwareBitmapAsync(inputPath, maxSvgDimension, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -201,7 +207,7 @@ internal static class ImageToolHelpers
         {
             if (encoderId == BitmapEncoder.JpegEncoderId && bitmap.BitmapAlphaMode != BitmapAlphaMode.Ignore)
             {
-                opaque = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore);
+                opaque = CompositeOnWhite(bitmap);
                 encoder.SetSoftwareBitmap(opaque);
             }
             else
@@ -261,6 +267,37 @@ internal static class ImageToolHelpers
             transform,
             ExifOrientationMode.IgnoreExifOrientation,
             ColorManagementMode.DoNotColorManage).AsTask(cancellationToken).ConfigureAwait(false);
+    }
+
+    public static SoftwareBitmap CompositeOnWhite(SoftwareBitmap source)
+    {
+        var w = source.PixelWidth;
+        var h = source.PixelHeight;
+        var pixels = new byte[4 * w * h];
+        source.CopyToBuffer(pixels.AsBuffer());
+
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            var a = pixels[i + 3];
+            if (a == 255)
+            {
+                continue;
+            }
+
+            // Source is Bgra8 Premultiplied: out = src_premul + (255 - a)
+            var invA = 255 - a;
+            pixels[i] = (byte)Math.Min(255, pixels[i] + invA);
+            pixels[i + 1] = (byte)Math.Min(255, pixels[i + 1] + invA);
+            pixels[i + 2] = (byte)Math.Min(255, pixels[i + 2] + invA);
+            pixels[i + 3] = 255;
+        }
+
+        return SoftwareBitmap.CreateCopyFromBuffer(
+            pixels.AsBuffer(),
+            BitmapPixelFormat.Bgra8,
+            w,
+            h,
+            BitmapAlphaMode.Ignore);
     }
 
     public static SoftwareBitmap ToGrayscale(SoftwareBitmap source)
