@@ -189,7 +189,7 @@ public sealed class ImageToIcoTool : ITool, IToolPreview, IBatchTool
             BitmapAlphaMode.Premultiplied);
     }
 
-    private static async Task<byte[]> BuildIcoBytesAsync(
+    internal static async Task<byte[]> BuildIcoBytesAsync(
         SoftwareBitmap source,
         int[] sizes,
         bool cropSquare,

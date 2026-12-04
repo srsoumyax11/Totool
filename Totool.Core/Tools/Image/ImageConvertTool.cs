@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Totool.Core.Abstractions;
+using Windows.Graphics.Imaging;
 
 namespace Totool.Core.Tools.Image;
 
@@ -11,10 +12,12 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
 {
     public const string ToolId = "image.convert";
 
+    private static readonly int[] DefaultIcoSizes = [16, 32, 48, 256];
+
     public string Id => ToolId;
     public string Category => "Image";
     public string Name => "Convert Format";
-    public string Description => "Convert image to PNG, JPEG, BMP, TIFF, or GIF.";
+    public string Description => "Convert image to PNG, JPEG, BMP, TIFF, GIF, or ICO with optional resizing.";
     public bool CombinesToSingleFile => false;
 
     public IReadOnlyList<string> SupportedExtensions => ImageToolHelpers.SupportedExtensions;
@@ -27,7 +30,7 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             Label = "Target Format",
             Kind = ToolOptionKind.Dropdown,
             DefaultValue = "PNG",
-            Choices = ["PNG", "JPEG", "BMP", "TIFF", "GIF"],
+            Choices = ["PNG", "JPEG", "BMP", "TIFF", "GIF", "ICO"],
         },
         new()
         {
@@ -39,6 +42,21 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             Max = 100,
             Step = 5,
             VisibleWhen = opts => ToolOptionHelper.GetString(opts, "format", "PNG") == "JPEG",
+        },
+        new()
+        {
+            Id = "resize",
+            Label = "Resolution",
+            Kind = ToolOptionKind.Dropdown,
+            DefaultValue = "Keep Original Size",
+            Choices =
+            [
+                "Keep Original Size",
+                "Max 1920px (1080p)",
+                "Max 1280px (720p)",
+                "50% (Half Size)",
+            ],
+            VisibleWhen = opts => ToolOptionHelper.GetString(opts, "format", "PNG") != "ICO",
         },
     ];
 
@@ -73,17 +91,14 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             return ToolExecutionResult.Fail($"Input file not found: {inputPath}");
         }
 
-        var formatChoice = ToolOptionHelper.GetString(options, "format", "PNG");
-        var quality = Math.Clamp(ToolOptionHelper.GetInt(options, "quality", 90), 10, 100);
-
         var originalBytes = new FileInfo(inputPath).Length;
         progress?.Report(0.1);
 
-        using var image = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
         progress?.Report(0.45);
 
-        var targetExt = ImageToolHelpers.ResolveOutputExtension(inputPath, formatChoice);
-        var encoded = await ImageToolHelpers.EncodeAsync(image, targetExt, quality, cancellationToken).ConfigureAwait(false);
+        var (encoded, working) = await ConvertAndEncodeAsync(source, inputPath, options, cancellationToken).ConfigureAwait(false);
+        working?.Dispose();
 
         var outputBytes = await ToolOptionHelper.WriteAtomicAsync(
             outputPath,
@@ -105,19 +120,93 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
         }
 
         var formatChoice = ToolOptionHelper.GetString(options, "format", "PNG");
+        using var source = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        var (encoded, resized) = await ConvertAndEncodeAsync(source, inputPath, options, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            byte[] thumbBytes;
+            if (string.Equals(formatChoice, "ICO", StringComparison.OrdinalIgnoreCase))
+            {
+                thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(source, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                using var decodedPreview = await ImageToolHelpers.LoadSoftwareBitmapAsync(encoded, cancellationToken).ConfigureAwait(false);
+                thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(decodedPreview, cancellationToken).ConfigureAwait(false);
+            }
+
+            return new ToolPreviewResult
+            {
+                SummaryText = $"{formatChoice} • Est. {ImageToolHelpers.FormatBytes(encoded.Length)}",
+                PreviewImageBytes = thumbBytes,
+            };
+        }
+        finally
+        {
+            resized?.Dispose();
+        }
+    }
+
+    private static async Task<(byte[] Encoded, SoftwareBitmap? Resized)> ConvertAndEncodeAsync(
+        SoftwareBitmap source,
+        string inputPath,
+        IReadOnlyDictionary<string, object?> options,
+        CancellationToken cancellationToken)
+    {
+        var formatChoice = ToolOptionHelper.GetString(options, "format", "PNG");
+        if (string.Equals(formatChoice, "ICO", StringComparison.OrdinalIgnoreCase))
+        {
+            var icoBytes = await ImageToIcoTool.BuildIcoBytesAsync(source, DefaultIcoSizes, cropSquare: false, cancellationToken)
+                .ConfigureAwait(false);
+            return (icoBytes, null);
+        }
+
         var quality = Math.Clamp(ToolOptionHelper.GetInt(options, "quality", 90), 10, 100);
         var targetExt = ImageToolHelpers.ResolveOutputExtension(inputPath, formatChoice);
+        var resizeChoice = ToolOptionHelper.GetString(options, "resize", "Keep Original Size");
 
-        using var image = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
-        var encoded = await ImageToolHelpers.EncodeAsync(image, targetExt, quality, cancellationToken).ConfigureAwait(false);
-
-        using var decodedPreview = await ImageToolHelpers.LoadSoftwareBitmapAsync(encoded, cancellationToken).ConfigureAwait(false);
-        var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(decodedPreview, cancellationToken).ConfigureAwait(false);
-
-        return new ToolPreviewResult
+        SoftwareBitmap? resized = null;
+        var working = source;
+        if (TryGetTargetSize(source.PixelWidth, source.PixelHeight, resizeChoice, out var targetW, out var targetH))
         {
-            SummaryText = $"{formatChoice} • Est. {ImageToolHelpers.FormatBytes(encoded.Length)}",
-            PreviewImageBytes = thumbBytes,
-        };
+            resized = await ImageToolHelpers.TransformAsync(source, targetW, targetH, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            working = resized;
+        }
+
+        var encoded = await ImageToolHelpers.EncodeAsync(working, targetExt, quality, cancellationToken).ConfigureAwait(false);
+        return (encoded, resized);
+    }
+
+    private static bool TryGetTargetSize(int origW, int origH, string resizeChoice, out uint targetW, out uint targetH)
+    {
+        targetW = (uint)origW;
+        targetH = (uint)origH;
+
+        double scale;
+        switch (resizeChoice)
+        {
+            case "Max 1920px (1080p)":
+                scale = Math.Min(1.0, Math.Min(1920.0 / origW, 1920.0 / origH));
+                break;
+            case "Max 1280px (720p)":
+                scale = Math.Min(1.0, Math.Min(1280.0 / origW, 1280.0 / origH));
+                break;
+            case "50% (Half Size)":
+                scale = 0.5;
+                break;
+            default:
+                return false;
+        }
+
+        if (scale >= 0.999)
+        {
+            return false;
+        }
+
+        targetW = (uint)Math.Max(1, Math.Round(origW * scale));
+        targetH = (uint)Math.Max(1, Math.Round(origH * scale));
+        return true;
     }
 }

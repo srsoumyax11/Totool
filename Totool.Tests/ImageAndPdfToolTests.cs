@@ -313,6 +313,27 @@ public sealed class ImageAndPdfToolTests : IDisposable
         var dec = await BitmapDecoder.CreateAsync(ras);
         Assert.Equal(256u, dec.PixelWidth);
         Assert.Equal(256u, dec.PixelHeight);
+
+        // Convert Format: PNG -> ICO and PNG -> JPEG + 50% resize
+        var icoFromConvert = Path.Combine(_tempDir, "via_convert.ico");
+        var icoRes = await convert.ExecuteAsync(srcPng, icoFromConvert, new Dictionary<string, object?> { ["format"] = "ICO" });
+        Assert.True(icoRes.Success);
+        var icoBytes = await File.ReadAllBytesAsync(icoFromConvert);
+        Assert.Equal(1, icoBytes[2]);
+
+        var halfJpg = Path.Combine(_tempDir, "half.jpg");
+        var halfRes = await convert.ExecuteAsync(srcPng, halfJpg, new Dictionary<string, object?>
+        {
+            ["format"] = "JPEG",
+            ["resize"] = "50% (Half Size)",
+            ["quality"] = 80,
+        });
+        Assert.True(halfRes.Success);
+        await using var jfs = File.OpenRead(halfJpg);
+        using var jras = jfs.AsRandomAccessStream();
+        var jdec = await BitmapDecoder.CreateAsync(jras);
+        Assert.Equal(128u, jdec.PixelWidth);
+        Assert.Equal(128u, jdec.PixelHeight);
     }
 
     [Fact]
