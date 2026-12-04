@@ -44,6 +44,7 @@ internal static class ToolDialogLauncher
             catch (Exception ex)
             {
                 exitCode = 1;
+                Totool.Core.Diagnostics.ErrorLogStore.Log("UI.Startup", ex.Message, exception: ex);
                 MessageBox.Show(
                     $"Totool encountered an unexpected error:\n\n{ex.Message}",
                     "Totool",

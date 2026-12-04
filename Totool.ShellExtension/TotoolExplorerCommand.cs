@@ -287,26 +287,33 @@ internal sealed class ToolActionExplorerCommand(ITool tool) : IExplorerCommand
             return ShellHResult.S_OK;
         }
 
-        var exePath = TotoolExplorerCommand.GetHostExePath();
-        var inputArgs = string.Join(" ", paths.Select(p => $"--input \"{p}\""));
-        var fullArgs = $"--tool {tool.Id} {inputArgs}";
-        if (paths.Count > 20 || fullArgs.Length > 2000)
+        try
         {
-            var batchDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Totool");
-            Directory.CreateDirectory(batchDir);
-            var batchFile = Path.Combine(batchDir, $"batch_{Guid.NewGuid():N}.txt");
-            File.WriteAllLines(batchFile, paths, Encoding.UTF8);
-            fullArgs = $"--tool {tool.Id} --input-file \"{batchFile}\"";
-        }
+            var exePath = TotoolExplorerCommand.GetHostExePath();
+            var inputArgs = string.Join(" ", paths.Select(p => $"--input \"{p}\""));
+            var fullArgs = $"--tool {tool.Id} {inputArgs}";
+            if (paths.Count > 20 || fullArgs.Length > 2000)
+            {
+                var batchDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Totool");
+                Directory.CreateDirectory(batchDir);
+                var batchFile = Path.Combine(batchDir, $"batch_{Guid.NewGuid():N}.txt");
+                File.WriteAllLines(batchFile, paths, Encoding.UTF8);
+                fullArgs = $"--tool {tool.Id} --input-file \"{batchFile}\"";
+            }
 
-        Process.Start(new ProcessStartInfo
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = fullArgs,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
         {
-            FileName = exePath,
-            Arguments = fullArgs,
-            UseShellExecute = true,
-        });
+            Totool.Core.Diagnostics.ErrorLogStore.Log("Shell.Invoke", ex.Message, tool.Id, Path.GetExtension(paths[0]), ex);
+        }
 
         return ShellHResult.S_OK;
     }

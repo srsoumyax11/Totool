@@ -1496,7 +1496,9 @@ internal sealed class ToolDialogWindow : Window, IDisposable
             else
             {
                 _saveButton.Content = "Save";
-                ShowStatus(result.ErrorMessage ?? "Operation failed.", isError: true);
+                var msg = result.ErrorMessage ?? "Operation failed.";
+                Totool.Core.Diagnostics.ErrorLogStore.Log("Tool.Execute", msg, _tool.Id, Path.GetExtension(_inputPath));
+                ShowStatus(msg, isError: true);
             }
         }
         catch (OperationCanceledException)
@@ -1509,6 +1511,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         {
             _progressBar.Visibility = Visibility.Collapsed;
             _saveButton.Content = "Save";
+            Totool.Core.Diagnostics.ErrorLogStore.Log("Tool.Execute", ex.Message, _tool.Id, Path.GetExtension(_inputPath), ex);
             ShowStatus(ex.Message, isError: true);
         }
         finally
@@ -1632,8 +1635,9 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         {
             // Superseded by a newer setting change
         }
-        catch
+        catch (Exception ex)
         {
+            Totool.Core.Diagnostics.ErrorLogStore.Log("Tool.Preview", ex.Message, _tool.Id, Path.GetExtension(_inputPath), ex);
             UpdateOutputSummaryNameOnly();
         }
     }

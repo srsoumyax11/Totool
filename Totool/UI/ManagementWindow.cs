@@ -11,8 +11,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 using Totool.Core;
 using Totool.Core.Abstractions;
+using Totool.Core.Diagnostics;
 
 namespace Totool.UI;
 
@@ -117,6 +119,8 @@ internal sealed class ManagementWindow : Window
         // Nav Buttons
         var navStack = new StackPanel();
         navStack.Children.Add(CreateNavButton("tools", "Context Menu Tools"));
+        var errCount = ErrorLogStore.GetCount();
+        navStack.Children.Add(CreateNavButton("errors", errCount > 0 ? $"Errors & Logs ({errCount})" : "Errors & Logs"));
         navStack.Children.Add(CreateNavButton("notes", "Notes & Compatibility"));
         navStack.Children.Add(CreateNavButton("about", "About & Support"));
         Grid.SetRow(navStack, 1);
@@ -173,6 +177,7 @@ internal sealed class ManagementWindow : Window
         contentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         _pages["tools"] = BuildToolsPage();
+        _pages["errors"] = BuildErrorsPage();
         _pages["notes"] = BuildNotesPage();
         _pages["about"] = BuildAboutPage();
 
@@ -403,6 +408,205 @@ internal sealed class ManagementWindow : Window
         outer.Children.Add(scroll);
 
         return outer;
+    }
+
+    private Grid BuildErrorsPage()
+    {
+        var outer = new Grid();
+        outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var header = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var titleStack = new StackPanel();
+        titleStack.Children.Add(new TextBlock
+        {
+            Text = "Errors & Logs",
+            FontSize = 18,
+            FontWeight = FontWeights.SemiBold,
+        });
+        titleStack.Children.Add(new TextBlock
+        {
+            Text = "Local SQLite diagnostics log. Export and attach when reporting a bug.",
+            FontSize = 12,
+            Opacity = 0.68,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 2, 0, 0),
+        });
+        Grid.SetColumn(titleStack, 0);
+        header.Children.Add(titleStack);
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+        };
+
+        var listStack = new StackPanel();
+
+        var refreshBtn = new Button
+        {
+            Content = "Refresh",
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 0, 6, 0),
+        };
+        refreshBtn.Click += (_, _) => PopulateErrorLogs(listStack);
+
+        var exportBtn = new Button
+        {
+            Content = "Export...",
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 0, 6, 0),
+        };
+        exportBtn.Click += (_, _) => ExportErrorLogs();
+
+        var clearBtn = new Button
+        {
+            Content = "Clear",
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 0, 6, 0),
+        };
+        clearBtn.Click += (_, _) =>
+        {
+            ErrorLogStore.Clear();
+            PopulateErrorLogs(listStack);
+            _saveStatusText.Text = "Diagnostics logs cleared.";
+        };
+
+        var reportBtn = new Button
+        {
+            Content = "Report Bug",
+            Padding = new Thickness(10, 5, 10, 5),
+        };
+        reportBtn.Click += (_, _) => OpenUrl(BugReportUrl);
+
+        actions.Children.Add(refreshBtn);
+        actions.Children.Add(exportBtn);
+        actions.Children.Add(clearBtn);
+        actions.Children.Add(reportBtn);
+        Grid.SetColumn(actions, 1);
+        header.Children.Add(actions);
+
+        Grid.SetRow(header, 0);
+        outer.Children.Add(header);
+
+        PopulateErrorLogs(listStack);
+
+        var scroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(0, 0, 4, 0),
+            Content = listStack,
+        };
+        Grid.SetRow(scroll, 1);
+        outer.Children.Add(scroll);
+
+        return outer;
+    }
+
+    private static void PopulateErrorLogs(StackPanel listStack)
+    {
+        listStack.Children.Clear();
+        var entries = ErrorLogStore.GetRecent(100);
+        if (entries.Count == 0)
+        {
+            listStack.Children.Add(CreateInfoCard(
+                "No Errors Recorded ✓",
+                $"Everything is running smoothly.\nDiagnostics database: {ErrorLogStore.DefaultDbPath}"));
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(65, 205, 92, 92)),
+                Background = new SolidColorBrush(Color.FromArgb(14, 205, 92, 92)),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 0, 8),
+            };
+
+            var stack = new StackPanel();
+            var meta = $"{entry.TimestampUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}  •  {entry.Source}";
+            if (!string.IsNullOrWhiteSpace(entry.ToolId))
+            {
+                meta += $"  •  {entry.ToolId}";
+            }
+            if (!string.IsNullOrWhiteSpace(entry.FileExtension))
+            {
+                meta += $" ({entry.FileExtension})";
+            }
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = meta,
+                FontSize = 11.5,
+                Opacity = 0.72,
+            });
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = entry.Message,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brushes.IndianRed,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 0),
+            });
+
+            if (!string.IsNullOrWhiteSpace(entry.Details))
+            {
+                stack.Children.Add(new TextBox
+                {
+                    Text = entry.Details,
+                    IsReadOnly = true,
+                    MaxHeight = 90,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 11,
+                    BorderThickness = new Thickness(0),
+                    Background = new SolidColorBrush(Color.FromArgb(18, 128, 128, 128)),
+                    Padding = new Thickness(6),
+                    Margin = new Thickness(0, 6, 0, 0),
+                });
+            }
+
+            card.Child = stack;
+            listStack.Children.Add(card);
+        }
+    }
+
+    private void ExportErrorLogs()
+    {
+        var entries = ErrorLogStore.GetRecent(500);
+        if (entries.Count == 0)
+        {
+            _saveStatusText.Text = "No error logs to export.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            FileName = $"totool-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
+            DefaultExt = ".txt",
+            Filter = "Text Report (*.txt)|*.txt|JSON Report (*.json)|*.json",
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        var content = dialog.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+            ? ErrorLogStore.ExportAsJson(entries)
+            : ErrorLogStore.ExportAsText(entries);
+
+        File.WriteAllText(dialog.FileName, content);
+        _saveStatusText.Text = $"Exported {entries.Count} log(s) to {Path.GetFileName(dialog.FileName)}.";
     }
 
     private ScrollViewer BuildNotesPage()
