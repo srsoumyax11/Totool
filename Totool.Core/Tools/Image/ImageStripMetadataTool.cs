@@ -67,7 +67,7 @@ public sealed class ImageStripMetadataTool : ITool, IToolPreview, IBatchTool, IM
         {
             await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var ras = fs.AsRandomAccessStream();
-            var decoder = await ImageToolHelpers.OpenDecoderAsync(ras, cancellationToken).ConfigureAwait(false);
+            var decoder = await ImageToolHelpers.OpenDecoderAsync(ras, Path.GetExtension(inputPath), cancellationToken).ConfigureAwait(false);
             var props = await decoder.BitmapProperties.GetPropertiesAsync(KnownProperties.Select(p => p.Key))
                 .AsTask(cancellationToken).ConfigureAwait(false);
 

@@ -286,6 +286,36 @@ public sealed class ImageAndPdfToolTests : IDisposable
     }
 
     [Fact]
+    public async Task JfifAvifAndIcoInput_RouteAndConvertCorrectly()
+    {
+        var emptyOpts = new Dictionary<string, object?>();
+        Assert.Contains(Totool.Core.ToolRegistry.Default.GetToolsForFile("web.avif"), t => t.Id == ImageConvertTool.ToolId);
+        Assert.Contains(Totool.Core.ToolRegistry.Default.GetToolsForFile("photo.jfif"), t => t.Id == ImageConvertTool.ToolId);
+        Assert.Contains(Totool.Core.ToolRegistry.Default.GetToolsForFile("app.ico"), t => t.Id == ImageConvertTool.ToolId);
+
+        Assert.EndsWith(".jpg", new ImageResizeTool().GetDefaultOutputPath("web.avif", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".jpg", new ImageResizeTool().GetDefaultOutputPath("photo.jfif", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".png", new ImageResizeTool().GetDefaultOutputPath("app.ico", emptyOpts), StringComparison.OrdinalIgnoreCase);
+
+        // Multi-res ICO -> PNG should extract the largest 256x256 frame
+        var srcPng = await CreateTestPngAsync("src_icon.png", 256, 256);
+        var icoPath = Path.Combine(_tempDir, "multi.ico");
+        var toIco = new ImageToIcoTool();
+        Assert.True((await toIco.ExecuteAsync(srcPng, icoPath, emptyOpts)).Success);
+
+        var outPng = Path.Combine(_tempDir, "extracted.png");
+        var convert = new ImageConvertTool();
+        var convRes = await convert.ExecuteAsync(icoPath, outPng, new Dictionary<string, object?> { ["format"] = "PNG" });
+        Assert.True(convRes.Success);
+
+        await using var fs = File.OpenRead(outPng);
+        using var ras = fs.AsRandomAccessStream();
+        var dec = await BitmapDecoder.CreateAsync(ras);
+        Assert.Equal(256u, dec.PixelWidth);
+        Assert.Equal(256u, dec.PixelHeight);
+    }
+
+    [Fact]
     public async Task PdfMergeTool_MixedImagesAndPdfs_RespectsSelectionOrderAndPageSize()
     {
         var merge = new PdfMergeTool();

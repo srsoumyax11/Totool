@@ -17,15 +17,20 @@ internal static class ImageToolHelpers
 
     public static readonly IReadOnlyList<string> SupportedExtensions =
     [
-        ".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".bmp", ".tiff", ".tif", ".gif",
+        ".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".avif", ".jfif", ".ico", ".bmp", ".tiff", ".tif", ".gif",
     ];
 
     public static bool IsDecodeOnlyExtension(string? extension) =>
-        extension?.ToLowerInvariant() is ".webp" or ".heic" or ".heif";
+        extension?.ToLowerInvariant() is ".webp" or ".heic" or ".heif" or ".avif" or ".ico" or ".jfif";
 
     public static string ResolveFormatPreservingExtension(string inputPath)
     {
         var ext = Path.GetExtension(inputPath);
+        if (string.Equals(ext, ".ico", StringComparison.OrdinalIgnoreCase))
+        {
+            return ".png";
+        }
+
         return IsDecodeOnlyExtension(ext) ? ".jpg" : ext;
     }
 
@@ -37,9 +42,11 @@ internal static class ImageToolHelpers
             "BMP" => ".bmp",
             "TIFF" => ".tiff",
             "GIF" => ".gif",
+            "ICO" => ".ico",
             _ => Path.GetExtension(inputPath).ToLowerInvariant() switch
             {
-                ".bmp" or ".tiff" or ".tif" or ".webp" or ".heic" or ".heif" => ".jpg",
+                ".ico" => ".png",
+                ".bmp" or ".tiff" or ".tif" or ".webp" or ".heic" or ".heif" or ".avif" or ".jfif" => ".jpg",
                 var ext => ext,
             },
         };
@@ -56,6 +63,7 @@ internal static class ImageToolHelpers
 
     public static async Task<BitmapDecoder> OpenDecoderAsync(
         IRandomAccessStream ras,
+        string? fileExtension = null,
         CancellationToken cancellationToken = default)
     {
         try
@@ -64,9 +72,10 @@ internal static class ImageToolHelpers
         }
         catch (COMException ex) when (ex.HResult == WincodecErrComponentNotFound)
         {
-            throw new InvalidOperationException(
-                "This image format requires Microsoft's free 'HEIF Image Extensions' from the Microsoft Store to decode.",
-                ex);
+            var msg = string.Equals(fileExtension, ".avif", StringComparison.OrdinalIgnoreCase)
+                ? "AVIF images require Microsoft's free 'AV1 Video Extension' from the Microsoft Store to decode."
+                : "This image format requires Microsoft's free 'HEIF Image Extensions' from the Microsoft Store to decode.";
+            throw new InvalidOperationException(msg, ex);
         }
     }
 
@@ -74,26 +83,67 @@ internal static class ImageToolHelpers
         string inputPath,
         CancellationToken cancellationToken = default)
     {
+        var ext = Path.GetExtension(inputPath);
         await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var ras = fs.AsRandomAccessStream();
-        var decoder = await OpenDecoderAsync(ras, cancellationToken).ConfigureAwait(false);
-        return ((int)decoder.PixelWidth, (int)decoder.PixelHeight);
+        var decoder = await OpenDecoderAsync(ras, ext, cancellationToken).ConfigureAwait(false);
+        var frame = await SelectBestFrameAsync(decoder, ext, cancellationToken).ConfigureAwait(false);
+        return frame is not null
+            ? ((int)frame.PixelWidth, (int)frame.PixelHeight)
+            : ((int)decoder.PixelWidth, (int)decoder.PixelHeight);
     }
 
     public static async Task<SoftwareBitmap> LoadSoftwareBitmapAsync(
         string inputPath,
         CancellationToken cancellationToken = default)
     {
+        var ext = Path.GetExtension(inputPath);
         await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var ras = fs.AsRandomAccessStream();
-        var decoder = await OpenDecoderAsync(ras, cancellationToken).ConfigureAwait(false);
-        return await decoder.GetSoftwareBitmapAsync(
-                BitmapPixelFormat.Bgra8,
-                BitmapAlphaMode.Premultiplied,
-                new BitmapTransform(),
-                ExifOrientationMode.RespectExifOrientation,
-                ColorManagementMode.ColorManageToSRgb)
-            .AsTask(cancellationToken).ConfigureAwait(false);
+        var decoder = await OpenDecoderAsync(ras, ext, cancellationToken).ConfigureAwait(false);
+        var frame = await SelectBestFrameAsync(decoder, ext, cancellationToken).ConfigureAwait(false);
+        var transform = new BitmapTransform();
+
+        return frame is not null
+            ? await frame.GetSoftwareBitmapAsync(
+                    BitmapPixelFormat.Bgra8,
+                    BitmapAlphaMode.Premultiplied,
+                    transform,
+                    ExifOrientationMode.RespectExifOrientation,
+                    ColorManagementMode.ColorManageToSRgb)
+                .AsTask(cancellationToken).ConfigureAwait(false)
+            : await decoder.GetSoftwareBitmapAsync(
+                    BitmapPixelFormat.Bgra8,
+                    BitmapAlphaMode.Premultiplied,
+                    transform,
+                    ExifOrientationMode.RespectExifOrientation,
+                    ColorManagementMode.ColorManageToSRgb)
+                .AsTask(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<BitmapFrame?> SelectBestFrameAsync(
+        BitmapDecoder decoder,
+        string? extension,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(extension, ".ico", StringComparison.OrdinalIgnoreCase) || decoder.FrameCount <= 1)
+        {
+            return null;
+        }
+
+        BitmapFrame? best = null;
+        uint bestWidth = 0;
+        for (uint i = 0; i < decoder.FrameCount; i++)
+        {
+            var candidate = await decoder.GetFrameAsync(i).AsTask(cancellationToken).ConfigureAwait(false);
+            if (candidate.PixelWidth >= bestWidth)
+            {
+                best = candidate;
+                bestWidth = candidate.PixelWidth;
+            }
+        }
+
+        return best;
     }
 
     public static async Task<SoftwareBitmap> LoadSoftwareBitmapAsync(
@@ -102,7 +152,7 @@ internal static class ImageToolHelpers
     {
         using var ms = new MemoryStream(rawBytes, writable: false);
         using var ras = ms.AsRandomAccessStream();
-        var decoder = await OpenDecoderAsync(ras, cancellationToken).ConfigureAwait(false);
+        var decoder = await OpenDecoderAsync(ras, null, cancellationToken).ConfigureAwait(false);
         return await decoder.GetSoftwareBitmapAsync(
                 BitmapPixelFormat.Bgra8,
                 BitmapAlphaMode.Premultiplied,
