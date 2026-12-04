@@ -337,6 +337,37 @@ public sealed class ImageAndPdfToolTests : IDisposable
     }
 
     [Fact]
+    public async Task SvgInput_ConvertsToPngAndIco_AndBlocksOverwrite()
+    {
+        var svgPath = Path.Combine(_tempDir, "logo.svg");
+        await File.WriteAllTextAsync(
+            svgPath,
+            """<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60"><rect width="120" height="60" fill="#16a34a"/></svg>""");
+
+        var convert = new ImageConvertTool();
+        Assert.EndsWith(".png", new ImageResizeTool().GetDefaultOutputPath(svgPath, new Dictionary<string, object?>()), StringComparison.OrdinalIgnoreCase);
+
+        var outPng = Path.Combine(_tempDir, "logo.png");
+        var res = await convert.ExecuteAsync(svgPath, outPng, new Dictionary<string, object?> { ["format"] = "PNG" });
+        Assert.True(res.Success);
+
+        await using var fs = File.OpenRead(outPng);
+        using var ras = fs.AsRandomAccessStream();
+        var dec = await BitmapDecoder.CreateAsync(ras);
+        Assert.Equal(1024u, dec.PixelWidth);
+        Assert.Equal(512u, dec.PixelHeight);
+
+        var outIco = Path.Combine(_tempDir, "logo.ico");
+        var icoRes = await convert.ExecuteAsync(svgPath, outIco, new Dictionary<string, object?> { ["format"] = "ICO" });
+        Assert.True(icoRes.Success);
+        var icoBytes = await File.ReadAllBytesAsync(outIco);
+        Assert.Equal(1, icoBytes[2]);
+
+        var overwriteRes = await new ImageResizeTool().ExecuteAsync(svgPath, svgPath, new Dictionary<string, object?>());
+        Assert.False(overwriteRes.Success);
+    }
+
+    [Fact]
     public async Task PdfMergeTool_MixedImagesAndPdfs_RespectsSelectionOrderAndPageSize()
     {
         var merge = new PdfMergeTool();

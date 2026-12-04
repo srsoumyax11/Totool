@@ -17,21 +17,21 @@ internal static class ImageToolHelpers
 
     public static readonly IReadOnlyList<string> SupportedExtensions =
     [
-        ".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".avif", ".jfif", ".ico", ".bmp", ".tiff", ".tif", ".gif",
+        ".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".avif", ".jfif", ".ico", ".svg", ".bmp", ".tiff", ".tif", ".gif",
     ];
 
     public static bool IsDecodeOnlyExtension(string? extension) =>
-        extension?.ToLowerInvariant() is ".webp" or ".heic" or ".heif" or ".avif" or ".ico" or ".jfif";
+        extension?.ToLowerInvariant() is ".webp" or ".heic" or ".heif" or ".avif" or ".ico" or ".jfif" or ".svg";
 
     public static string ResolveFormatPreservingExtension(string inputPath)
     {
         var ext = Path.GetExtension(inputPath);
-        if (string.Equals(ext, ".ico", StringComparison.OrdinalIgnoreCase))
+        if (ext?.ToLowerInvariant() is ".ico" or ".svg")
         {
             return ".png";
         }
 
-        return IsDecodeOnlyExtension(ext) ? ".jpg" : ext;
+        return IsDecodeOnlyExtension(ext) ? ".jpg" : ext ?? ".png";
     }
 
     public static string ResolveOutputExtension(string inputPath, string formatChoice) =>
@@ -45,7 +45,7 @@ internal static class ImageToolHelpers
             "ICO" => ".ico",
             _ => Path.GetExtension(inputPath).ToLowerInvariant() switch
             {
-                ".ico" => ".png",
+                ".ico" or ".svg" => ".png",
                 ".bmp" or ".tiff" or ".tif" or ".webp" or ".heic" or ".heif" or ".avif" or ".jfif" => ".jpg",
                 var ext => ext,
             },
@@ -84,6 +84,11 @@ internal static class ImageToolHelpers
         CancellationToken cancellationToken = default)
     {
         var ext = Path.GetExtension(inputPath);
+        if (string.Equals(ext, ".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            return SvgRasterizer.GetRasterDimensions(inputPath);
+        }
+
         await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var ras = fs.AsRandomAccessStream();
         var decoder = await OpenDecoderAsync(ras, ext, cancellationToken).ConfigureAwait(false);
@@ -98,6 +103,12 @@ internal static class ImageToolHelpers
         CancellationToken cancellationToken = default)
     {
         var ext = Path.GetExtension(inputPath);
+        if (string.Equals(ext, ".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            return await SvgRasterizer.LoadAsSoftwareBitmapAsync(inputPath, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var ras = fs.AsRandomAccessStream();
         var decoder = await OpenDecoderAsync(ras, ext, cancellationToken).ConfigureAwait(false);
