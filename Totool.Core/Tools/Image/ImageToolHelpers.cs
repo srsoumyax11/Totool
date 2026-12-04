@@ -271,33 +271,49 @@ internal static class ImageToolHelpers
 
     public static SoftwareBitmap CompositeOnWhite(SoftwareBitmap source)
     {
-        var w = source.PixelWidth;
-        var h = source.PixelHeight;
-        var pixels = new byte[4 * w * h];
-        source.CopyToBuffer(pixels.AsBuffer());
-
-        for (var i = 0; i < pixels.Length; i += 4)
+        SoftwareBitmap? converted = null;
+        var premul = source;
+        if (source.BitmapPixelFormat != BitmapPixelFormat.Bgra8
+            || source.BitmapAlphaMode != BitmapAlphaMode.Premultiplied)
         {
-            var a = pixels[i + 3];
-            if (a == 255)
-            {
-                continue;
-            }
-
-            // Source is Bgra8 Premultiplied: out = src_premul + (255 - a)
-            var invA = 255 - a;
-            pixels[i] = (byte)Math.Min(255, pixels[i] + invA);
-            pixels[i + 1] = (byte)Math.Min(255, pixels[i + 1] + invA);
-            pixels[i + 2] = (byte)Math.Min(255, pixels[i + 2] + invA);
-            pixels[i + 3] = 255;
+            converted = SoftwareBitmap.Convert(source, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            premul = converted;
         }
 
-        return SoftwareBitmap.CreateCopyFromBuffer(
-            pixels.AsBuffer(),
-            BitmapPixelFormat.Bgra8,
-            w,
-            h,
-            BitmapAlphaMode.Ignore);
+        try
+        {
+            var w = premul.PixelWidth;
+            var h = premul.PixelHeight;
+            var pixels = new byte[4 * w * h];
+            premul.CopyToBuffer(pixels.AsBuffer());
+
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                var a = pixels[i + 3];
+                if (a == 255)
+                {
+                    continue;
+                }
+
+                // Source is Bgra8 Premultiplied: out = src_premul + (255 - a)
+                var invA = 255 - a;
+                pixels[i] = (byte)Math.Min(255, pixels[i] + invA);
+                pixels[i + 1] = (byte)Math.Min(255, pixels[i + 1] + invA);
+                pixels[i + 2] = (byte)Math.Min(255, pixels[i + 2] + invA);
+                pixels[i + 3] = 255;
+            }
+
+            return SoftwareBitmap.CreateCopyFromBuffer(
+                pixels.AsBuffer(),
+                BitmapPixelFormat.Bgra8,
+                w,
+                h,
+                BitmapAlphaMode.Ignore);
+        }
+        finally
+        {
+            converted?.Dispose();
+        }
     }
 
     public static SoftwareBitmap ToGrayscale(SoftwareBitmap source)

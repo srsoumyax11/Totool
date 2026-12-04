@@ -430,6 +430,7 @@ public sealed class OcrExtractTool : ITool, IToolPreview
         using var gfx = XGraphics.FromPdfPage(page);
 
         // Draw recognized words first underneath the opaque page image so text is invisible yet selectable/searchable.
+        var fontCache = new Dictionary<double, XFont>();
         foreach (var line in ocrResult.Lines)
         {
             foreach (var word in line.Words)
@@ -440,8 +441,12 @@ public sealed class OcrExtractTool : ITool, IToolPreview
                 }
 
                 var rect = word.BoundingRect;
-                var fontSize = Math.Clamp(rect.Height * scaleY * 0.85, 4.0, 72.0);
-                var font = new XFont("Arial", fontSize, XFontStyleEx.Regular);
+                var fontSize = Math.Round(Math.Clamp(rect.Height * scaleY * 0.85, 4.0, 72.0), 1);
+                if (!fontCache.TryGetValue(fontSize, out var font))
+                {
+                    font = new XFont("Arial", fontSize, XFontStyleEx.Regular);
+                    fontCache[fontSize] = font;
+                }
                 var x = rect.X * scaleX;
                 var baselineY = (rect.Y + rect.Height * 0.85) * scaleY;
                 gfx.DrawString(word.Text, font, XBrushes.Black, new XPoint(x, baselineY));

@@ -15,9 +15,7 @@ internal static class SvgRasterizer
 
     public static (int Width, int Height) GetRasterDimensions(string inputPath, int maxDimension = DefaultMaxDimension)
     {
-        var doc = SvgDocument.Open<SvgDocument>(inputPath)
-            ?? throw new InvalidOperationException("Could not parse SVG file.");
-
+        var doc = OpenSvgDocument(inputPath);
         var size = doc.GetDimensions();
         var rawW = size.Width > 0 ? size.Width : maxDimension;
         var rawH = size.Height > 0 ? size.Height : maxDimension;
@@ -30,9 +28,7 @@ internal static class SvgRasterizer
         int maxDimension = DefaultMaxDimension,
         CancellationToken cancellationToken = default)
     {
-        var doc = SvgDocument.Open<SvgDocument>(inputPath)
-            ?? throw new InvalidOperationException("Could not parse SVG file.");
-
+        var doc = OpenSvgDocument(inputPath);
         var size = doc.GetDimensions();
         var rawW = size.Width > 0 ? size.Width : maxDimension;
         var rawH = size.Height > 0 ? size.Height : maxDimension;
@@ -50,5 +46,18 @@ internal static class SvgRasterizer
         using var ms = new MemoryStream();
         gdiBitmap.Save(ms, ImageFormat.Png);
         return await ImageToolHelpers.LoadSoftwareBitmapAsync(ms.ToArray(), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static SvgDocument OpenSvgDocument(string inputPath)
+    {
+        try
+        {
+            return SvgDocument.Open<SvgDocument>(inputPath)
+                ?? throw new InvalidOperationException("Could not read this SVG file.");
+        }
+        catch (Exception ex) when (ex is not InvalidOperationException)
+        {
+            throw new InvalidOperationException("Could not read this SVG file (it may be invalid or corrupted).", ex);
+        }
     }
 }

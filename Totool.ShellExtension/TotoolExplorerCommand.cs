@@ -176,7 +176,7 @@ public sealed class TotoolExplorerCommand : IExplorerCommand
             {
                 if (_cachedArrayPtr == ptr
                     && _cachedArrayCount == count
-                    && (nowTicks - _cachedTimestampTicks) < 400)
+                    && (nowTicks - _cachedTimestampTicks) < 250)
                 {
                     return _cachedPaths;
                 }
