@@ -1034,7 +1034,7 @@ internal sealed class ManagementWindow : Window
         }
         catch
         {
-            return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.9";
+            return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.10";
         }
     }
 

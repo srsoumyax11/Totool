@@ -2,6 +2,16 @@
 
 All notable changes to **Totool** are documented in this file.
 
+## [0.1.10] - 2026-12-10
+
+### Added
+- **Native WebP & AVIF Encoding/Decoding (`Totool.Core`):** Added `Magick.NET-Q8-x64` (`15.1.1`) for 100% offline WebP and AVIF reading and writing with alpha transparency preserved (no external Store extensions required).
+- **48 Supported Image Extensions (`Totool.Core` & `docs/IMAGE_FORMATS.md`):** Expanded support across `JXL`, `APNG`, `QOI`, `TGA`, `DDS`, `EXR`, `HDR`, `JP2`/`J2K`/`J2C`, `PPM`/`PGM`/`PBM`/`PNM`/`PAM`, `XBM`/`XPM`, `PCX`, `FITS`, `SGI`, `RAS`, `WBMP`, plus decode-only overwrite protection for `.psd`/`.psb` and Camera RAWs (`.dng`, `.cr2`, `.cr3`, `.nef`, `.arw`, `.raf`, `.orf`, `.rw2`, `.pef`).
+- **New `Convert Format` Targets (`Totool.Core`):** Added `WEBP`, `AVIF`, `JXL`, and `TGA` to the target format dropdown with Quality slider support (`JPEG`, `WEBP`, `AVIF`, `JXL`).
+
+### Improved
+- **Unified Compress Dialog (`Totool` & `Totool.Core`):** Replaced the redundant Mode tabs and Compression Level dropdown with a single color-coded **Red / Amber / Green** Quality slider, direct optional **Target Size** input, full-width live size estimate, and a clear resize-dimension notice in the completion banner when target-size downscaling runs.
+
 ## [0.1.9] - 2026-12-09
 
 ### Added
