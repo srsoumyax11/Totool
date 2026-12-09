@@ -42,10 +42,10 @@ That's why I built **Totool**:
 
 ## Included Tools (20 Utilities)
 
-### Image (`.png`, `.jpg`, `.jpeg`, `.jfif`, `.webp`, `.heic`, `.heif`, `.avif`, `.ico`, `.svg`, `.bmp`, `.tiff`, `.gif`)
+### Image (Everyday + Dev/VFX/RAW: `PNG`, `JPEG`, `WebP`, `AVIF`, `JXL`, `APNG`, `QOI`, `HEIC/HEIF`, `ICO`, `SVG`, `BMP`, `TIFF`, `GIF`, `TGA`, `DDS`, `EXR`, `HDR`, `JP2`, `PSD/PSB`, `DNG/CR2/CR3/NEF/ARW/RAF/ORF/RW2/PEF`, `PPM/PGM/PBM`, `PCX`, `FITS`, `SGI`, `XBM/XPM`)
 - **Compress** — Quality presets, custom slider, **Target KB/MB size**, and a **Never-Grow Guard** so compressed files are never larger than the original.
 - **Resize** — Presets (`1080p`, `720p`, `50%`, `25%`), custom scale % (`10%–200%`), or custom width/height with live aspect-ratio lock.
-- **Convert Format** — Convert between `PNG`, `JPEG`, `WebP`, `AVIF`, `BMP`, `TIFF`, `GIF`, and `ICO` (with optional resolution scaling & SVG render size).
+- **Convert Format** — Convert between `PNG`, `JPEG`, `WebP`, `AVIF`, `JXL`, `BMP`, `TIFF`, `GIF`, `TGA`, and `ICO` (with optional resolution scaling & SVG render size).
 - **Rotate / Flip** — Rotate left/right or flip horizontally/vertically with live preview.
 - **Convert to PDF** — Turn one or multiple images (drag-and-drop reorder) into a PDF.
 - **Convert to ICO** — Create multi-resolution Windows `.ico` files (`16`, `32`, `48`, `256`).

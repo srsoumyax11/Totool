@@ -63,7 +63,7 @@ public sealed class ImageStripMetadataTool : ITool, IToolPreview, IBatchTool, IM
             return [];
         }
 
-        if (MagickCodecHelper.IsMagickEncodedExtension(Path.GetExtension(inputPath)))
+        if (MagickCodecHelper.IsMagickHandledExtension(Path.GetExtension(inputPath)))
         {
             try
             {
@@ -122,7 +122,7 @@ public sealed class ImageStripMetadataTool : ITool, IToolPreview, IBatchTool, IM
 
         if (ImageToolHelpers.IsDecodeOnlyExtension(Path.GetExtension(outputPath)))
         {
-            return ToolExecutionResult.Fail("HEIC, HEIF, ICO, JFIF, and SVG files cannot be overwritten in-place; save as a new file instead.");
+            return ToolExecutionResult.Fail(ImageToolHelpers.DecodeOnlyOverwriteErrorMessage);
         }
 
         var originalBytes = new FileInfo(inputPath).Length;

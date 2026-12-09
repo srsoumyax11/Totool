@@ -134,7 +134,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         var outputExt = Path.GetExtension(outputPath);
         if (ImageToolHelpers.IsDecodeOnlyExtension(outputExt))
         {
-            return ToolExecutionResult.Fail("HEIC, HEIF, ICO, JFIF, and SVG files cannot be overwritten in-place; save as a new file instead.");
+            return ToolExecutionResult.Fail(ImageToolHelpers.DecodeOnlyOverwriteErrorMessage);
         }
 
         var targetExt = !string.IsNullOrWhiteSpace(outputExt)
@@ -244,7 +244,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
                 : $"Est. {ImageToolHelpers.FormatBytes(estBytes)} ({pct:F0}% smaller)";
         }
 
-        using var decodedPreview = await ImageToolHelpers.LoadSoftwareBitmapAsync(encodedBytes, cancellationToken).ConfigureAwait(false);
+        using var decodedPreview = await ImageToolHelpers.LoadSoftwareBitmapAsync(encodedBytes, targetExt, cancellationToken).ConfigureAwait(false);
         var thumbBytes = await ImageToolHelpers.EncodeThumbnailAsync(decodedPreview, cancellationToken).ConfigureAwait(false);
 
         return new ToolPreviewResult

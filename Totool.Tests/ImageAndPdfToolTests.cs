@@ -600,4 +600,56 @@ public sealed class ImageAndPdfToolTests : IDisposable
             Assert.True((await toPdf.ExecuteAsync(convertedPath, pdfOut, new Dictionary<string, object?>())).Success);
         }
     }
+
+    [Fact]
+    public async Task ExtendedMagickFormats_ConvertRoundTrip_AndProtectDecodeOnlyMasters()
+    {
+        var srcPng = await CreateTestPngAsync("magick_src.png", 64, 48);
+        var convert = new ImageConvertTool();
+        var resize = new ImageResizeTool();
+        var emptyOpts = new Dictionary<string, object?>();
+
+        // Decode-only layered & Camera RAW routing + overwrite guard
+        Assert.EndsWith(".png", resize.GetDefaultOutputPath("design.psd", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".png", resize.GetDefaultOutputPath("canvas.psb", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".jpg", resize.GetDefaultOutputPath("raw.dng", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".jpg", resize.GetDefaultOutputPath("raw.cr2", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".jpg", resize.GetDefaultOutputPath("raw.nef", emptyOpts), StringComparison.OrdinalIgnoreCase);
+
+        var psdPath = Path.Combine(_tempDir, "design.psd");
+        await File.WriteAllBytesAsync(psdPath, [1, 2, 3]);
+        var psdOverwrite = await resize.ExecuteAsync(psdPath, psdPath, emptyOpts);
+        Assert.False(psdOverwrite.Success);
+        Assert.Contains("cannot be overwritten", psdOverwrite.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        // New Convert Format targets (JXL & TGA) round-trip
+        foreach (var (formatName, ext) in new[] { ("JXL", ".jxl"), ("TGA", ".tga") })
+        {
+            var encodedPath = Path.Combine(_tempDir, $"out{ext}");
+            var convRes = await convert.ExecuteAsync(srcPng, encodedPath, new Dictionary<string, object?>
+            {
+                ["format"] = formatName,
+                ["quality"] = 85,
+            });
+            Assert.True(convRes.Success, convRes.ErrorMessage);
+            Assert.True(new FileInfo(encodedPath).Length > 0);
+
+            var preview = await convert.GeneratePreviewAsync(srcPng, new Dictionary<string, object?> { ["format"] = formatName });
+            Assert.NotNull(preview);
+            Assert.NotEmpty(preview!.PreviewImageBytes!);
+
+            // Resize preserving extension (.jxl / .tga)
+            var resizedPath = Path.Combine(_tempDir, $"resized{ext}");
+            Assert.EndsWith(ext, resize.GetDefaultOutputPath(encodedPath, emptyOpts), StringComparison.OrdinalIgnoreCase);
+            var resizeRes = await resize.ExecuteAsync(encodedPath, resizedPath, new Dictionary<string, object?> { ["preset"] = "50% (Half Size)" });
+            Assert.True(resizeRes.Success, resizeRes.ErrorMessage);
+
+            var checkPng = Path.Combine(_tempDir, $"check_{formatName}.png");
+            Assert.True((await convert.ExecuteAsync(resizedPath, checkPng, new Dictionary<string, object?> { ["format"] = "PNG" })).Success);
+            await using var fs = File.OpenRead(checkPng);
+            using var ras = fs.AsRandomAccessStream();
+            var dec = await BitmapDecoder.CreateAsync(ras);
+            Assert.Equal((32u, 24u), (dec.PixelWidth, dec.PixelHeight));
+        }
+    }
 }

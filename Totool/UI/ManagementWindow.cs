@@ -631,7 +631,7 @@ internal sealed class ManagementWindow : Window
             "• Windows 10 (19041+): Accessible via the classic context menu.\n" +
             "• Privacy: 100% offline processing — no files, hashes, or telemetry ever leave your PC.\n" +
             "• PDF Encryption Note: Standard and 128-bit encrypted PDFs are supported; AES-256 encrypted PDFs cannot be unlocked.\n" +
-            "• Formats: PNG, JPG, JFIF, WebP, HEIC, HEIF, AVIF, ICO, SVG, BMP, TIFF, GIF, PDF, ZIP, JSON, Offline OCR, plus Checksum/Hash on all file types."));
+            "• Formats: Everyday & web (PNG, JPG, JFIF, WebP, AVIF, JXL, APNG, QOI, HEIC/HEIF, ICO, SVG, BMP, TIFF, GIF), Pro/Dev/VFX (TGA, DDS, EXR, HDR, JP2, PSD/PSB, Camera RAWs, Netpbm, PCX, FITS, SGI, XBM/XPM), plus PDF, ZIP, JSON, Offline OCR, and Checksum/Hash on all files."));
 
         var troubleCard = new Border
         {

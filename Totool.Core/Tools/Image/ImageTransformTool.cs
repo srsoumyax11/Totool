@@ -76,7 +76,7 @@ public sealed class ImageTransformTool : ITool, IToolPreview, IBatchTool
 
         if (ImageToolHelpers.IsDecodeOnlyExtension(Path.GetExtension(outputPath)))
         {
-            return ToolExecutionResult.Fail("HEIC, HEIF, ICO, JFIF, and SVG files cannot be overwritten in-place; save as a new file instead.");
+            return ToolExecutionResult.Fail(ImageToolHelpers.DecodeOnlyOverwriteErrorMessage);
         }
 
         var actions = ParseActions(options);

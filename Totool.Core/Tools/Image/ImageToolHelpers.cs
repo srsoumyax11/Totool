@@ -15,13 +15,18 @@ internal static class ImageToolHelpers
 {
     private const int WincodecErrComponentNotFound = unchecked((int)0x88982F50);
 
+    public const string DecodeOnlyOverwriteErrorMessage =
+        "This format (such as HEIC, PSD, RAW, ICO, JFIF, or SVG) cannot be overwritten in-place; save as a new file instead.";
+
     public static readonly IReadOnlyList<string> SupportedExtensions =
     [
-        ".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".avif", ".jfif", ".ico", ".svg", ".bmp", ".tiff", ".tif", ".gif",
+        ".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".tiff", ".tif", ".gif", ".heic", ".heif", ".ico", ".svg",
+        .. MagickCodecHelper.RegisteredExtensions,
     ];
 
     public static bool IsDecodeOnlyExtension(string? extension) =>
-        extension?.ToLowerInvariant() is ".heic" or ".heif" or ".ico" or ".jfif" or ".svg";
+        extension?.ToLowerInvariant() is ".heic" or ".heif" or ".ico" or ".jfif" or ".svg"
+        || MagickCodecHelper.IsMagickDecodeOnlyExtension(extension);
 
     public static string ResolveFormatPreservingExtension(string inputPath)
     {
@@ -29,6 +34,11 @@ internal static class ImageToolHelpers
         if (ext?.ToLowerInvariant() is ".ico" or ".svg")
         {
             return ".png";
+        }
+
+        if (MagickCodecHelper.GetDecodeOnlyFallbackExtension(ext) is { } fallback)
+        {
+            return fallback;
         }
 
         return IsDecodeOnlyExtension(ext) ? ".jpg" : ext ?? ".png";
@@ -41,13 +51,14 @@ internal static class ImageToolHelpers
             "PNG" => ".png",
             "WEBP" => ".webp",
             "AVIF" => ".avif",
+            "JXL" => ".jxl",
+            "TGA" => ".tga",
             "BMP" => ".bmp",
             "TIFF" => ".tiff",
             "GIF" => ".gif",
             "ICO" => ".ico",
-            _ => Path.GetExtension(inputPath).ToLowerInvariant() switch
+            _ => ResolveFormatPreservingExtension(inputPath).ToLowerInvariant() switch
             {
-                ".ico" or ".svg" => ".png",
                 ".bmp" or ".tiff" or ".tif" or ".heic" or ".heif" or ".jfif" => ".jpg",
                 var ext => ext,
             },
@@ -91,7 +102,7 @@ internal static class ImageToolHelpers
             return SvgRasterizer.GetRasterDimensions(inputPath);
         }
 
-        if (MagickCodecHelper.IsMagickEncodedExtension(ext))
+        if (MagickCodecHelper.IsMagickHandledExtension(ext))
         {
             return MagickCodecHelper.IdentifyDimensions(inputPath);
         }
@@ -122,7 +133,7 @@ internal static class ImageToolHelpers
                 .ConfigureAwait(false);
         }
 
-        if (MagickCodecHelper.IsMagickEncodedExtension(ext))
+        if (MagickCodecHelper.IsMagickHandledExtension(ext))
         {
             return await MagickCodecHelper.LoadAsSoftwareBitmapAsync(inputPath, cancellationToken)
                 .ConfigureAwait(false);
@@ -176,10 +187,22 @@ internal static class ImageToolHelpers
         return best;
     }
 
+    public static Task<SoftwareBitmap> LoadSoftwareBitmapAsync(
+        byte[] rawBytes,
+        CancellationToken cancellationToken = default) =>
+        LoadSoftwareBitmapAsync(rawBytes, null, cancellationToken);
+
     public static async Task<SoftwareBitmap> LoadSoftwareBitmapAsync(
         byte[] rawBytes,
+        string? formatHintExtension,
         CancellationToken cancellationToken = default)
     {
+        if (MagickCodecHelper.IsMagickHandledExtension(formatHintExtension))
+        {
+            return await MagickCodecHelper.LoadAsSoftwareBitmapAsync(rawBytes, formatHintExtension, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         try
         {
             using var ms = new MemoryStream(rawBytes, writable: false);
@@ -195,7 +218,8 @@ internal static class ImageToolHelpers
         }
         catch (COMException)
         {
-            return await MagickCodecHelper.LoadAsSoftwareBitmapAsync(rawBytes, cancellationToken).ConfigureAwait(false);
+            return await MagickCodecHelper.LoadAsSoftwareBitmapAsync(rawBytes, formatHintExtension, cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 
