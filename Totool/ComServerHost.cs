@@ -10,7 +10,7 @@ internal static class ComServerHost
     private const uint ClsctxLocalServer = 0x4;
     private const uint RegclsMultipleUse = 0x1;
     private const uint RegclsSuspended = 0x4;
-    private const int IdleTimeoutMs = 30_000;
+    private const int IdleTimeoutMs = 120_000;
 
     private static readonly Guid ExplorerCommandClsid = new("7F4D8C10-2B3A-4E91-9A11-5E8C01A4B201");
     private static readonly Guid IUnknownIid = new("00000000-0000-0000-C000-000000000046");

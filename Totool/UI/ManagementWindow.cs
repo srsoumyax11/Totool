@@ -622,7 +622,7 @@ internal sealed class ManagementWindow : Window
 
         stack.Children.Add(CreateInfoCard(
             "How to Use Totool",
-            "• Right-click any supported file in Windows 11 File Explorer and open the Totool submenu.\n" +
+            "• Right-click any supported file in Windows 10 or Windows 11 File Explorer and open the Totool submenu.\n" +
             "• Multi-select images or PDFs to batch-process them or combine them into a single PDF."));
 
         stack.Children.Add(CreateInfoCard(
@@ -631,7 +631,7 @@ internal sealed class ManagementWindow : Window
             "• Windows 10 (19041+): Accessible via the classic context menu.\n" +
             "• Privacy: 100% offline processing — no files, hashes, or telemetry ever leave your PC.\n" +
             "• PDF Encryption Note: Standard and 128-bit encrypted PDFs are supported; AES-256 encrypted PDFs cannot be unlocked.\n" +
-            "• Formats: JPG, PNG, WebP, BMP, GIF, TIFF, ICO, PDF, ZIP, JSON, plus Checksum/Hash on all file types."));
+            "• Formats: PNG, JPG, JFIF, WebP, HEIC, HEIF, AVIF, ICO, SVG, BMP, TIFF, GIF, PDF, ZIP, JSON, Offline OCR, plus Checksum/Hash on all file types."));
 
         var troubleCard = new Border
         {
@@ -1034,7 +1034,7 @@ internal sealed class ManagementWindow : Window
         }
         catch
         {
-            return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.3";
+            return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.9";
         }
     }
 

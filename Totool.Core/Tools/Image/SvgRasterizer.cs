@@ -4,6 +4,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml;
 using Svg;
 using Windows.Graphics.Imaging;
 
@@ -52,7 +53,15 @@ internal static class SvgRasterizer
     {
         try
         {
-            return SvgDocument.Open<SvgDocument>(inputPath)
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+            };
+            using var reader = XmlReader.Create(inputPath, settings);
+            var xmlDoc = new XmlDocument { XmlResolver = null };
+            xmlDoc.Load(reader);
+            return SvgDocument.Open(xmlDoc)
                 ?? throw new InvalidOperationException("Could not read this SVG file.");
         }
         catch (Exception ex) when (ex is not InvalidOperationException)
