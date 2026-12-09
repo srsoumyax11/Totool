@@ -40,7 +40,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             Label = "Target Size (Optional)",
             Kind = ToolOptionKind.Text,
             DefaultValue = string.Empty,
-            Description = "Auto (or enter max size, e.g. 200)",
+            Description = "Auto (e.g. 200)",
             GroupKey = "targetSize",
         },
         new()

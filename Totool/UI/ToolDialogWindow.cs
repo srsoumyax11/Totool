@@ -320,6 +320,19 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 previewHost.Children.Add(_previewSkeleton);
                 previewHost.Children.Add(_previewImage);
 
+                if (_rightEstimateText is null)
+                {
+                    _rightEstimateText = new TextBlock
+                    {
+                        Text = "Calculating...",
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)),
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 2, 0, 6),
+                    };
+                    root.Children.Add(_rightEstimateText);
+                }
+
                 _previewCard = new Border
                 {
                     Height = 158,
@@ -596,18 +609,6 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 var label = new TextBlock { Text = option.Label, FontWeight = FontWeights.Medium };
                 var initial = ResolveInitialInt(option);
 
-                TextBlock? zoneBadge = null;
-                if (option.ShowQualityZones)
-                {
-                    zoneBadge = new TextBlock
-                    {
-                        FontSize = 11.5,
-                        FontWeight = FontWeights.SemiBold,
-                        Margin = new Thickness(8, 0, 0, 0),
-                        VerticalAlignment = VerticalAlignment.Center,
-                    };
-                }
-
                 var valueText = new TextBlock
                 {
                     Text = initial.ToString(CultureInfo.InvariantCulture),
@@ -617,28 +618,8 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 };
                 DockPanel.SetDock(valueText, Dock.Right);
 
-                if (_tool is IToolPreview && _rightEstimateText is null && _tool.Options.Count > 0 && _tool.Options[0].Id == option.Id)
-                {
-                    _rightEstimateText = new TextBlock
-                    {
-                        Text = "Calculating...",
-                        VerticalAlignment = VerticalAlignment.Center,
-                        FontWeight = FontWeights.SemiBold,
-                        Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)),
-                        Margin = new Thickness(10, 0, 10, 0),
-                    };
-                    DockPanel.SetDock(_rightEstimateText, Dock.Right);
-                    header.Children.Add(_rightEstimateText);
-                }
-
                 header.Children.Add(valueText);
-                var leftStack = new StackPanel { Orientation = Orientation.Horizontal };
-                leftStack.Children.Add(label);
-                if (zoneBadge is not null)
-                {
-                    leftStack.Children.Add(zoneBadge);
-                }
-                header.Children.Add(leftStack);
+                header.Children.Add(label);
 
                 var slider = new Slider
                 {
@@ -649,37 +630,10 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     Value = initial,
                 };
 
-                void UpdateZoneVisual(int val)
-                {
-                    if (zoneBadge is null)
-                    {
-                        return;
-                    }
-
-                    if (val < 40)
-                    {
-                        zoneBadge.Text = "• Heavy";
-                        zoneBadge.Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113));
-                    }
-                    else if (val < 70)
-                    {
-                        zoneBadge.Text = "• Medium";
-                        zoneBadge.Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36));
-                    }
-                    else
-                    {
-                        zoneBadge.Text = "• High Quality";
-                        zoneBadge.Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128));
-                    }
-                }
-
-                UpdateZoneVisual(initial);
-
                 slider.ValueChanged += (_, e) =>
                 {
                     var rounded = (int)Math.Round(e.NewValue);
                     valueText.Text = rounded.ToString(CultureInfo.InvariantCulture);
-                    UpdateZoneVisual(rounded);
                     if (!_isSyncingPreset
                         && !string.IsNullOrEmpty(option.SyncWithDropdownId)
                         && !string.IsNullOrEmpty(option.CustomChoiceName)
@@ -716,7 +670,7 @@ internal sealed class ToolDialogWindow : Window, IDisposable
 
                 if (option.ShowQualityZones)
                 {
-                    var zoneBar = new Grid { Height = 4, Margin = new Thickness(4, 2, 4, 2) };
+                    var zoneBar = new Grid { Height = 4, Margin = new Thickness(4, 2, 4, 3) };
                     zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(33, GridUnitType.Star) });
                     zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(33, GridUnitType.Star) });
                     zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34, GridUnitType.Star) });
@@ -737,9 +691,17 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     labelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     labelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-                    var l1 = new TextBlock { Text = "Heavy", FontSize = 10.5, Opacity = 0.75, Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113)) };
-                    var l2 = new TextBlock { Text = "Medium", FontSize = 10.5, Opacity = 0.75, HorizontalAlignment = HorizontalAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)) };
-                    var l3 = new TextBlock { Text = "High Quality", FontSize = 10.5, Opacity = 0.75, HorizontalAlignment = HorizontalAlignment.Right, Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)) };
+                    var l1 = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
+                    l1.Children.Add(new TextBlock { Text = "High Compression", FontSize = 10.5, FontWeight = FontWeights.Medium, Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113)) });
+                    l1.Children.Add(new TextBlock { Text = "Smaller Size", FontSize = 9.5, Opacity = 0.65 });
+
+                    var l2 = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+                    l2.Children.Add(new TextBlock { Text = "Balanced", FontSize = 10.5, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)) });
+
+                    var l3 = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                    l3.Children.Add(new TextBlock { Text = "Low Compression", FontSize = 10.5, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Right, Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)) });
+                    l3.Children.Add(new TextBlock { Text = "Larger Size", FontSize = 9.5, Opacity = 0.65, HorizontalAlignment = HorizontalAlignment.Right });
+
                     Grid.SetColumn(l1, 0);
                     Grid.SetColumn(l2, 1);
                     Grid.SetColumn(l3, 2);
