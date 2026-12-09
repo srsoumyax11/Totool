@@ -45,7 +45,7 @@ That's why I built **Totool**:
 ### Image (`.png`, `.jpg`, `.jpeg`, `.jfif`, `.webp`, `.heic`, `.heif`, `.avif`, `.ico`, `.svg`, `.bmp`, `.tiff`, `.gif`)
 - **Compress** — Quality presets, custom slider, **Target KB/MB size**, and a **Never-Grow Guard** so compressed files are never larger than the original.
 - **Resize** — Presets (`1080p`, `720p`, `50%`, `25%`), custom scale % (`10%–200%`), or custom width/height with live aspect-ratio lock.
-- **Convert Format** — Convert between `PNG`, `JPEG`, `BMP`, `TIFF`, `GIF`, and `ICO` (with optional resolution scaling & SVG render size).
+- **Convert Format** — Convert between `PNG`, `JPEG`, `WebP`, `AVIF`, `BMP`, `TIFF`, `GIF`, and `ICO` (with optional resolution scaling & SVG render size).
 - **Rotate / Flip** — Rotate left/right or flip horizontally/vertically with live preview.
 - **Convert to PDF** — Turn one or multiple images (drag-and-drop reorder) into a PDF.
 - **Convert to ICO** — Create multi-resolution Windows `.ico` files (`16`, `32`, `48`, `256`).

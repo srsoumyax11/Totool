@@ -17,7 +17,7 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
     public string Id => ToolId;
     public string Category => "Image";
     public string Name => "Convert Format";
-    public string Description => "Convert image to PNG, JPEG, BMP, TIFF, GIF, or ICO with optional resizing.";
+    public string Description => "Convert image to PNG, JPEG, WebP, AVIF, BMP, TIFF, GIF, or ICO with optional resizing.";
     public bool CombinesToSingleFile => false;
 
     public IReadOnlyList<string> SupportedExtensions => ImageToolHelpers.SupportedExtensions;
@@ -30,7 +30,7 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             Label = "Target Format",
             Kind = ToolOptionKind.Dropdown,
             DefaultValue = "PNG",
-            Choices = ["PNG", "JPEG", "BMP", "TIFF", "GIF", "ICO"],
+            Choices = ["PNG", "JPEG", "WEBP", "AVIF", "BMP", "TIFF", "GIF", "ICO"],
         },
         new()
         {
@@ -41,7 +41,7 @@ public sealed class ImageConvertTool : ITool, IToolPreview, IBatchTool
             Min = 10,
             Max = 100,
             Step = 5,
-            VisibleWhen = opts => ToolOptionHelper.GetString(opts, "format", "PNG") == "JPEG",
+            VisibleWhen = opts => ToolOptionHelper.GetString(opts, "format", "PNG") is "JPEG" or "WEBP" or "AVIF",
         },
         new()
         {

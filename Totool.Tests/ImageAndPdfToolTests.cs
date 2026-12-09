@@ -293,7 +293,7 @@ public sealed class ImageAndPdfToolTests : IDisposable
         Assert.Contains(Totool.Core.ToolRegistry.Default.GetToolsForFile("photo.jfif"), t => t.Id == ImageConvertTool.ToolId);
         Assert.Contains(Totool.Core.ToolRegistry.Default.GetToolsForFile("app.ico"), t => t.Id == ImageConvertTool.ToolId);
 
-        Assert.EndsWith(".jpg", new ImageResizeTool().GetDefaultOutputPath("web.avif", emptyOpts), StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(".avif", new ImageResizeTool().GetDefaultOutputPath("web.avif", emptyOpts), StringComparison.OrdinalIgnoreCase);
         Assert.EndsWith(".jpg", new ImageResizeTool().GetDefaultOutputPath("photo.jfif", emptyOpts), StringComparison.OrdinalIgnoreCase);
         Assert.EndsWith(".png", new ImageResizeTool().GetDefaultOutputPath("app.ico", emptyOpts), StringComparison.OrdinalIgnoreCase);
 
@@ -479,5 +479,125 @@ public sealed class ImageAndPdfToolTests : IDisposable
         Assert.True(pdfRes.Success);
         using var opened = PdfReader.Open(searchableOut, PdfDocumentOpenMode.Import);
         Assert.Equal(1, opened.PageCount);
+    }
+
+    [Fact]
+    public async Task WebpAndAvif_AllImageActions_WorkEndToEnd()
+    {
+        // Create a 64x64 PNG with transparent top-left pixel and opaque bottom-right pixel
+        var srcPng = Path.Combine(_tempDir, "alpha_src.png");
+        var pixels = new byte[4 * 64 * 64];
+        for (var y = 0; y < 64; y++)
+        {
+            for (var x = 0; x < 64; x++)
+            {
+                var idx = 4 * (y * 64 + x);
+                if (x >= 32 && y >= 32)
+                {
+                    pixels[idx] = 200;     // B
+                    pixels[idx + 1] = 100; // G
+                    pixels[idx + 2] = 40;  // R
+                    pixels[idx + 3] = 255; // A (opaque)
+                }
+            }
+        }
+
+        using (var bmp = SoftwareBitmap.CreateCopyFromBuffer(
+            pixels.AsBuffer(),
+            BitmapPixelFormat.Bgra8,
+            64,
+            64,
+            BitmapAlphaMode.Premultiplied))
+        {
+            await using var fs = new FileStream(srcPng, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var ras = fs.AsRandomAccessStream();
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
+            encoder.SetSoftwareBitmap(bmp);
+            await encoder.FlushAsync();
+        }
+
+        var convert = new ImageConvertTool();
+        var compress = new ImageCompressTool();
+        var resize = new ImageResizeTool();
+        var transform = new ImageTransformTool();
+        var strip = new ImageStripMetadataTool();
+        var toIco = new ImageToIcoTool();
+        var toPdf = new ImageToPdfTool();
+
+        foreach (var (formatName, ext) in new[] { ("WEBP", ".webp"), ("AVIF", ".avif") })
+        {
+            var convertedPath = Path.Combine(_tempDir, $"sample{ext}");
+            Assert.EndsWith(ext, convert.GetDefaultOutputPath(srcPng, new Dictionary<string, object?> { ["format"] = formatName }), StringComparison.OrdinalIgnoreCase);
+
+            var convRes = await convert.ExecuteAsync(srcPng, convertedPath, new Dictionary<string, object?>
+            {
+                ["format"] = formatName,
+                ["quality"] = 85,
+            });
+            Assert.True(convRes.Success, convRes.ErrorMessage);
+            Assert.True(new FileInfo(convertedPath).Length > 0);
+
+            // Preview must work for WebP and AVIF without Store codecs
+            var preview = await convert.GeneratePreviewAsync(srcPng, new Dictionary<string, object?> { ["format"] = formatName });
+            Assert.NotNull(preview);
+            Assert.NotEmpty(preview!.PreviewImageBytes!);
+
+            // Verify alpha preservation when decoding back via Convert -> PNG
+            var roundTripPng = Path.Combine(_tempDir, $"roundtrip_{formatName}.png");
+            var rtRes = await convert.ExecuteAsync(convertedPath, roundTripPng, new Dictionary<string, object?> { ["format"] = "PNG" });
+            Assert.True(rtRes.Success, rtRes.ErrorMessage);
+            await using (var rtFs = File.OpenRead(roundTripPng))
+            using (var rtRas = rtFs.AsRandomAccessStream())
+            {
+                var rtDec = await BitmapDecoder.CreateAsync(rtRas);
+                Assert.Equal(64u, rtDec.PixelWidth);
+                Assert.Equal(64u, rtDec.PixelHeight);
+                using var decoded = await rtDec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                var decodedPixels = new byte[4 * 64 * 64];
+                decoded.CopyToBuffer(decodedPixels.AsBuffer());
+                Assert.True(decodedPixels[3] <= 5); // Top-left remains transparent
+                Assert.True(decodedPixels[4 * (48 * 64 + 48) + 3] >= 250); // Bottom-right remains opaque
+            }
+
+            // Default output paths preserve .webp / .avif
+            Assert.EndsWith(ext, compress.GetDefaultOutputPath(convertedPath, new Dictionary<string, object?>()), StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith(ext, resize.GetDefaultOutputPath(convertedPath, new Dictionary<string, object?>()), StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith(ext, transform.GetDefaultOutputPath(convertedPath, new Dictionary<string, object?>()), StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith(ext, strip.GetDefaultOutputPath(convertedPath, new Dictionary<string, object?>()), StringComparison.OrdinalIgnoreCase);
+
+            // Compress
+            var compOut = Path.Combine(_tempDir, $"comp{ext}");
+            var compRes = await compress.ExecuteAsync(convertedPath, compOut, new Dictionary<string, object?> { ["quality"] = 60 });
+            Assert.True(compRes.Success, compRes.ErrorMessage);
+
+            // Resize (50%)
+            var resizeOut = Path.Combine(_tempDir, $"resized{ext}");
+            var resizeRes = await resize.ExecuteAsync(convertedPath, resizeOut, new Dictionary<string, object?> { ["preset"] = "50% (Half Size)" });
+            Assert.True(resizeRes.Success, resizeRes.ErrorMessage);
+            var resizedPng = Path.Combine(_tempDir, $"resized_{formatName}.png");
+            Assert.True((await convert.ExecuteAsync(resizeOut, resizedPng, new Dictionary<string, object?> { ["format"] = "PNG" })).Success);
+            await using (var rFs = File.OpenRead(resizedPng))
+            using (var rRas = rFs.AsRandomAccessStream())
+            {
+                var rDec = await BitmapDecoder.CreateAsync(rRas);
+                Assert.Equal((32u, 32u), (rDec.PixelWidth, rDec.PixelHeight));
+            }
+
+            // Rotate / Flip
+            var rotOut = Path.Combine(_tempDir, $"rot{ext}");
+            var rotRes = await transform.ExecuteAsync(convertedPath, rotOut, new Dictionary<string, object?> { ["actions"] = "↻ Rotate Right" });
+            Assert.True(rotRes.Success, rotRes.ErrorMessage);
+
+            // Strip Metadata
+            var cleanOut = Path.Combine(_tempDir, $"clean{ext}");
+            var cleanRes = await strip.ExecuteAsync(convertedPath, cleanOut, new Dictionary<string, object?>());
+            Assert.True(cleanRes.Success, cleanRes.ErrorMessage);
+
+            // Convert to ICO & PDF
+            var icoOut = Path.Combine(_tempDir, $"from_{formatName}.ico");
+            Assert.True((await toIco.ExecuteAsync(convertedPath, icoOut, new Dictionary<string, object?>())).Success);
+            var pdfOut = Path.Combine(_tempDir, $"from_{formatName}.pdf");
+            Assert.True((await toPdf.ExecuteAsync(convertedPath, pdfOut, new Dictionary<string, object?>())).Success);
+        }
     }
 }

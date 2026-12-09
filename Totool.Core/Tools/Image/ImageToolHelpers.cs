@@ -21,7 +21,7 @@ internal static class ImageToolHelpers
     ];
 
     public static bool IsDecodeOnlyExtension(string? extension) =>
-        extension?.ToLowerInvariant() is ".webp" or ".heic" or ".heif" or ".avif" or ".ico" or ".jfif" or ".svg";
+        extension?.ToLowerInvariant() is ".heic" or ".heif" or ".ico" or ".jfif" or ".svg";
 
     public static string ResolveFormatPreservingExtension(string inputPath)
     {
@@ -39,6 +39,8 @@ internal static class ImageToolHelpers
         {
             "JPEG" or "JPG" => ".jpg",
             "PNG" => ".png",
+            "WEBP" => ".webp",
+            "AVIF" => ".avif",
             "BMP" => ".bmp",
             "TIFF" => ".tiff",
             "GIF" => ".gif",
@@ -46,7 +48,7 @@ internal static class ImageToolHelpers
             _ => Path.GetExtension(inputPath).ToLowerInvariant() switch
             {
                 ".ico" or ".svg" => ".png",
-                ".bmp" or ".tiff" or ".tif" or ".webp" or ".heic" or ".heif" or ".avif" or ".jfif" => ".jpg",
+                ".bmp" or ".tiff" or ".tif" or ".heic" or ".heif" or ".jfif" => ".jpg",
                 var ext => ext,
             },
         };
@@ -89,6 +91,11 @@ internal static class ImageToolHelpers
             return SvgRasterizer.GetRasterDimensions(inputPath);
         }
 
+        if (MagickCodecHelper.IsMagickEncodedExtension(ext))
+        {
+            return MagickCodecHelper.IdentifyDimensions(inputPath);
+        }
+
         await using var fs = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var ras = fs.AsRandomAccessStream();
         var decoder = await OpenDecoderAsync(ras, ext, cancellationToken).ConfigureAwait(false);
@@ -112,6 +119,12 @@ internal static class ImageToolHelpers
         if (string.Equals(ext, ".svg", StringComparison.OrdinalIgnoreCase))
         {
             return await SvgRasterizer.LoadAsSoftwareBitmapAsync(inputPath, maxSvgDimension, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (MagickCodecHelper.IsMagickEncodedExtension(ext))
+        {
+            return await MagickCodecHelper.LoadAsSoftwareBitmapAsync(inputPath, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -167,16 +180,23 @@ internal static class ImageToolHelpers
         byte[] rawBytes,
         CancellationToken cancellationToken = default)
     {
-        using var ms = new MemoryStream(rawBytes, writable: false);
-        using var ras = ms.AsRandomAccessStream();
-        var decoder = await OpenDecoderAsync(ras, null, cancellationToken).ConfigureAwait(false);
-        return await decoder.GetSoftwareBitmapAsync(
-                BitmapPixelFormat.Bgra8,
-                BitmapAlphaMode.Premultiplied,
-                new BitmapTransform(),
-                ExifOrientationMode.RespectExifOrientation,
-                ColorManagementMode.ColorManageToSRgb)
-            .AsTask(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var ms = new MemoryStream(rawBytes, writable: false);
+            using var ras = ms.AsRandomAccessStream();
+            var decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+            return await decoder.GetSoftwareBitmapAsync(
+                    BitmapPixelFormat.Bgra8,
+                    BitmapAlphaMode.Premultiplied,
+                    new BitmapTransform(),
+                    ExifOrientationMode.RespectExifOrientation,
+                    ColorManagementMode.ColorManageToSRgb)
+                .AsTask(cancellationToken).ConfigureAwait(false);
+        }
+        catch (COMException)
+        {
+            return await MagickCodecHelper.LoadAsSoftwareBitmapAsync(rawBytes, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public static async Task<byte[]> EncodeAsync(
@@ -185,6 +205,12 @@ internal static class ImageToolHelpers
         int quality = 90,
         CancellationToken cancellationToken = default)
     {
+        if (MagickCodecHelper.IsMagickEncodedExtension(extension))
+        {
+            return await MagickCodecHelper.EncodeFromSoftwareBitmapAsync(bitmap, extension, quality, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         var encoderId = GetEncoderId(extension);
         using var ras = new InMemoryRandomAccessStream();
 

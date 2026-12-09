@@ -134,7 +134,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         var outputExt = Path.GetExtension(outputPath);
         if (ImageToolHelpers.IsDecodeOnlyExtension(outputExt))
         {
-            return ToolExecutionResult.Fail("HEIC, HEIF, and WebP files cannot be overwritten in-place; save as a new JPEG file instead.");
+            return ToolExecutionResult.Fail("HEIC, HEIF, ICO, JFIF, and SVG files cannot be overwritten in-place; save as a new file instead.");
         }
 
         var targetExt = !string.IsNullOrWhiteSpace(outputExt)

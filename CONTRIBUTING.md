@@ -84,7 +84,7 @@ Add tests verifying normal execution and edge cases (missing files, invalid inpu
 ## Guidelines
 
 - **100% Offline & Private:** Never add network calls, analytics, or telemetry.
-- **Zero-Bloat Dependencies:** Prefer `.NET 10` and existing dependencies (`Windows.Graphics.Imaging`, `Windows.Data.Pdf`, `Windows.Media.Ocr`, `PDFsharp`, `Svg`, `Microsoft.Data.Sqlite`). Please open an issue before introducing a new NuGet package.
+- **Zero-Bloat Dependencies:** Prefer `.NET 10` and existing dependencies (`Windows.Graphics.Imaging`, `Windows.Data.Pdf`, `Windows.Media.Ocr`, `PDFsharp`, `Svg`, `Magick.NET-Q8-x64`, `Microsoft.Data.Sqlite`). Please open an issue before introducing a new NuGet package.
 - **Safe File Writes:** Always write outputs with `ToolOptionHelper.WriteAtomicAsync` so **Overwrite original file** is crash-safe.
 
 ---

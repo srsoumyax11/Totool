@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Magick.NET-Q8-x64" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="PDFsharp" />
     <PackageReference Include="Svg" />
