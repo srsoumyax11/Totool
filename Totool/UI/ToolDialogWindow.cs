@@ -683,15 +683,15 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     labelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
                     var l1 = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
-                    l1.Children.Add(new TextBlock { Text = "High Compression", FontSize = 10.5, FontWeight = FontWeights.Medium, Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113)) });
-                    l1.Children.Add(new TextBlock { Text = "Smaller Size", FontSize = 9.5, Opacity = 0.65 });
+                    l1.Children.Add(new TextBlock { Text = "High Compression", FontSize = 12, FontWeight = FontWeights.Medium, Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113)) });
+                    l1.Children.Add(new TextBlock { Text = "Smaller Size", FontSize = 11, Opacity = 0.72 });
 
                     var l2 = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-                    l2.Children.Add(new TextBlock { Text = "Balanced", FontSize = 10.5, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)) });
+                    l2.Children.Add(new TextBlock { Text = "Balanced", FontSize = 12, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)) });
 
                     var l3 = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
-                    l3.Children.Add(new TextBlock { Text = "Low Compression", FontSize = 10.5, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Right, Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)) });
-                    l3.Children.Add(new TextBlock { Text = "Larger Size", FontSize = 9.5, Opacity = 0.65, HorizontalAlignment = HorizontalAlignment.Right });
+                    l3.Children.Add(new TextBlock { Text = "Low Compression", FontSize = 12, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Right, Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)) });
+                    l3.Children.Add(new TextBlock { Text = "Larger Size", FontSize = 11, Opacity = 0.72, HorizontalAlignment = HorizontalAlignment.Right });
 
                     Grid.SetColumn(l1, 0);
                     Grid.SetColumn(l2, 1);
