@@ -25,29 +25,6 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
     [
         new()
         {
-            Id = "mode",
-            Label = "Compression Mode",
-            Kind = ToolOptionKind.Segmented,
-            DefaultValue = "Quality & Presets",
-            Choices = ["Quality & Presets", "Target File Size"],
-        },
-        new()
-        {
-            Id = "preset",
-            Label = "Compression Level",
-            Kind = ToolOptionKind.Dropdown,
-            DefaultValue = "Balanced (Recommended)",
-            Choices =
-            [
-                "Light (High Quality)",
-                "Balanced (Recommended)",
-                "Max Compression (Smallest)",
-                "Custom",
-            ],
-            VisibleWhen = opts => !IsTargetSizeMode(opts),
-        },
-        new()
-        {
             Id = "quality",
             Label = "Quality",
             Kind = ToolOptionKind.Slider,
@@ -55,24 +32,16 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             Min = 10,
             Max = 100,
             Step = 2,
-            SyncWithDropdownId = "preset",
-            CustomChoiceName = "Custom",
-            PresetValues = new Dictionary<string, int>
-            {
-                ["Light (High Quality)"] = 90,
-                ["Balanced (Recommended)"] = 78,
-                ["Max Compression (Smallest)"] = 55,
-            },
-            VisibleWhen = opts => !IsTargetSizeMode(opts),
+            ShowQualityZones = true,
         },
         new()
         {
             Id = "targetSizeValue",
-            Label = "Target Size",
+            Label = "Target Size (Optional)",
             Kind = ToolOptionKind.Text,
-            DefaultValue = "200",
+            DefaultValue = string.Empty,
+            Description = "Auto (or enter max size, e.g. 200)",
             GroupKey = "targetSize",
-            VisibleWhen = IsTargetSizeMode,
         },
         new()
         {
@@ -82,7 +51,6 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             DefaultValue = "KB",
             Choices = ["KB", "MB"],
             GroupKey = "targetSize",
-            VisibleWhen = IsTargetSizeMode,
         },
         new()
         {
@@ -143,15 +111,23 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
 
         progress?.Report(0.1);
         using var image = await ImageToolHelpers.LoadSoftwareBitmapAsync(inputPath, cancellationToken).ConfigureAwait(false);
+        var origW = (uint)image.PixelWidth;
+        var origH = (uint)image.PixelHeight;
         progress?.Report(0.35);
 
         byte[]? encodedBytes = null;
+        string? notice = null;
         if (isTargetMode)
         {
             TryResolveTargetBytes(options, out targetBytes);
             if (originalBytes > targetBytes)
             {
-                encodedBytes = await EncodeToTargetSizeAsync(image, targetExt, targetBytes, cancellationToken).ConfigureAwait(false);
+                var targetResult = await EncodeToTargetSizeAsync(image, targetExt, targetBytes, cancellationToken).ConfigureAwait(false);
+                encodedBytes = targetResult.Bytes;
+                if (targetResult.WasResized && encodedBytes.Length < originalBytes)
+                {
+                    notice = $"Resized from {origW}×{origH} to {targetResult.Width}×{targetResult.Height} to meet target size";
+                }
             }
         }
         else
@@ -165,6 +141,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         long outputBytes;
         if (encodedBytes is null || encodedBytes.Length >= originalBytes)
         {
+            notice = null;
             // Never-Grow Guard: keep original bytes rather than writing a larger file.
             if (!string.Equals(Path.GetFullPath(inputPath), Path.GetFullPath(outputPath), StringComparison.OrdinalIgnoreCase))
             {
@@ -191,7 +168,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         }
 
         progress?.Report(1.0);
-        return ToolExecutionResult.Ok(outputPath, originalBytes, outputBytes);
+        return ToolExecutionResult.Ok(outputPath, originalBytes, outputBytes, notice);
     }
 
     public async Task<ToolPreviewResult?> GeneratePreviewAsync(
@@ -226,12 +203,16 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
                 };
             }
 
-            encodedBytes = await EncodeToTargetSizeAsync(image, targetExt, targetBytes, cancellationToken).ConfigureAwait(false);
+            var targetResult = await EncodeToTargetSizeAsync(image, targetExt, targetBytes, cancellationToken).ConfigureAwait(false);
+            encodedBytes = targetResult.Bytes;
             var estBytes = Math.Min(encodedBytes.Length, originalBytes);
             var pct = originalBytes > 0 ? (1.0 - (double)estBytes / originalBytes) * 100.0 : 0.0;
+            var resizeTag = targetResult.WasResized
+                ? $" • Resized to {targetResult.Width}×{targetResult.Height} for target"
+                : string.Empty;
             summary = encodedBytes.Length <= targetBytes
-                ? $"Est. {ImageToolHelpers.FormatBytes(estBytes)} ({pct:F0}% smaller)"
-                : $"Closest: {ImageToolHelpers.FormatBytes(estBytes)} ({pct:F0}% smaller)";
+                ? $"Est. {ImageToolHelpers.FormatBytes(estBytes)} ({pct:F0}% smaller){resizeTag}"
+                : $"Closest: {ImageToolHelpers.FormatBytes(estBytes)} ({pct:F0}% smaller){resizeTag}";
         }
         else
         {
@@ -254,15 +235,20 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
         };
     }
 
-    private static async Task<byte[]> EncodeToTargetSizeAsync(
+    private static async Task<(byte[] Bytes, uint Width, uint Height, bool WasResized)> EncodeToTargetSizeAsync(
         SoftwareBitmap image,
         string targetExt,
         long targetBytes,
         CancellationToken cancellationToken)
     {
+        var origW = (uint)image.PixelWidth;
+        var origH = (uint)image.PixelHeight;
         int low = 10, high = 95;
         byte[]? bestUnder = null;
         byte[]? smallestOverall = null;
+        uint bestWidth = origW;
+        uint bestHeight = origH;
+        var bestResized = false;
 
         while (low <= high)
         {
@@ -288,7 +274,7 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
 
         if (bestUnder is not null)
         {
-            return bestUnder;
+            return (bestUnder, origW, origH, false);
         }
 
         var currentBytes = smallestOverall!.Length;
@@ -300,8 +286,8 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             var ratio = Math.Sqrt(targetBytes / (double)Math.Max(1, currentBytes)) * 0.90;
             scale *= Math.Clamp(ratio, 0.25, 0.85);
 
-            var newWidth = (uint)Math.Max(16, (int)Math.Round(image.PixelWidth * scale));
-            var newHeight = (uint)Math.Max(16, (int)Math.Round(image.PixelHeight * scale));
+            var newWidth = (uint)Math.Max(16, (int)Math.Round(origW * scale));
+            var newHeight = (uint)Math.Max(16, (int)Math.Round(origH * scale));
 
             using var resized = await ImageToolHelpers.TransformAsync(image, newWidth, newHeight, cancellationToken: cancellationToken).ConfigureAwait(false);
             var qualityForScale = attempt == 0 ? 55 : attempt == 1 ? 35 : 18;
@@ -310,11 +296,14 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             if (candidate.Length < smallestOverall.Length)
             {
                 smallestOverall = candidate;
+                bestWidth = newWidth;
+                bestHeight = newHeight;
+                bestResized = true;
             }
 
             if (candidate.Length <= targetBytes)
             {
-                return candidate;
+                return (candidate, newWidth, newHeight, true);
             }
 
             currentBytes = candidate.Length;
@@ -324,14 +313,20 @@ public sealed class ImageCompressTool : ITool, IToolPreview, IBatchTool
             }
         }
 
-        return smallestOverall;
+        return (smallestOverall, bestWidth, bestHeight, bestResized);
     }
 
-    private static bool IsTargetSizeMode(IReadOnlyDictionary<string, object?> options) =>
-        string.Equals(
-            ToolOptionHelper.GetString(options, "mode", "Quality & Presets"),
-            "Target File Size",
-            StringComparison.OrdinalIgnoreCase);
+    private static bool IsTargetSizeMode(IReadOnlyDictionary<string, object?> options)
+    {
+        if (options.TryGetValue("mode", out var modeVal)
+            && string.Equals(modeVal?.ToString(), "Target File Size", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return options.TryGetValue("targetSizeValue", out var raw)
+            && !string.IsNullOrWhiteSpace(raw?.ToString());
+    }
 
     private static bool TryResolveTargetBytes(IReadOnlyDictionary<string, object?> options, out long targetBytes)
     {

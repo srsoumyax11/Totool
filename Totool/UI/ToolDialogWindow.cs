@@ -595,15 +595,50 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                 var header = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
                 var label = new TextBlock { Text = option.Label, FontWeight = FontWeights.Medium };
                 var initial = ResolveInitialInt(option);
+
+                TextBlock? zoneBadge = null;
+                if (option.ShowQualityZones)
+                {
+                    zoneBadge = new TextBlock
+                    {
+                        FontSize = 11.5,
+                        FontWeight = FontWeights.SemiBold,
+                        Margin = new Thickness(8, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                }
+
                 var valueText = new TextBlock
                 {
                     Text = initial.ToString(CultureInfo.InvariantCulture),
                     HorizontalAlignment = HorizontalAlignment.Right,
-                    Opacity = 0.8,
+                    Opacity = 0.85,
+                    FontWeight = FontWeights.Medium,
                 };
                 DockPanel.SetDock(valueText, Dock.Right);
+
+                if (_tool is IToolPreview && _rightEstimateText is null && _tool.Options.Count > 0 && _tool.Options[0].Id == option.Id)
+                {
+                    _rightEstimateText = new TextBlock
+                    {
+                        Text = "Calculating...",
+                        VerticalAlignment = VerticalAlignment.Center,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)),
+                        Margin = new Thickness(10, 0, 10, 0),
+                    };
+                    DockPanel.SetDock(_rightEstimateText, Dock.Right);
+                    header.Children.Add(_rightEstimateText);
+                }
+
                 header.Children.Add(valueText);
-                header.Children.Add(label);
+                var leftStack = new StackPanel { Orientation = Orientation.Horizontal };
+                leftStack.Children.Add(label);
+                if (zoneBadge is not null)
+                {
+                    leftStack.Children.Add(zoneBadge);
+                }
+                header.Children.Add(leftStack);
 
                 var slider = new Slider
                 {
@@ -613,9 +648,38 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     IsSnapToTickEnabled = true,
                     Value = initial,
                 };
+
+                void UpdateZoneVisual(int val)
+                {
+                    if (zoneBadge is null)
+                    {
+                        return;
+                    }
+
+                    if (val < 40)
+                    {
+                        zoneBadge.Text = "• Heavy";
+                        zoneBadge.Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113));
+                    }
+                    else if (val < 70)
+                    {
+                        zoneBadge.Text = "• Medium";
+                        zoneBadge.Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36));
+                    }
+                    else
+                    {
+                        zoneBadge.Text = "• High Quality";
+                        zoneBadge.Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128));
+                    }
+                }
+
+                UpdateZoneVisual(initial);
+
                 slider.ValueChanged += (_, e) =>
                 {
-                    valueText.Text = ((int)Math.Round(e.NewValue)).ToString(CultureInfo.InvariantCulture);
+                    var rounded = (int)Math.Round(e.NewValue);
+                    valueText.Text = rounded.ToString(CultureInfo.InvariantCulture);
+                    UpdateZoneVisual(rounded);
                     if (!_isSyncingPreset
                         && !string.IsNullOrEmpty(option.SyncWithDropdownId)
                         && !string.IsNullOrEmpty(option.CustomChoiceName)
@@ -623,6 +687,15 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     {
                         _isSyncingPreset = true;
                         linkedCombo.SelectedItem = option.CustomChoiceName;
+                        _isSyncingPreset = false;
+                    }
+                    if (!_isSyncingPreset
+                        && option.ShowQualityZones
+                        && _textControls.TryGetValue("targetSizeValue", out var targetBox)
+                        && !string.IsNullOrEmpty(targetBox.Text))
+                    {
+                        _isSyncingPreset = true;
+                        targetBox.Text = string.Empty;
                         _isSyncingPreset = false;
                     }
                     OnOptionChanged();
@@ -640,6 +713,42 @@ internal sealed class ToolDialogWindow : Window, IDisposable
 
                 container.Children.Add(header);
                 container.Children.Add(slider);
+
+                if (option.ShowQualityZones)
+                {
+                    var zoneBar = new Grid { Height = 4, Margin = new Thickness(4, 2, 4, 2) };
+                    zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(33, GridUnitType.Star) });
+                    zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(33, GridUnitType.Star) });
+                    zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34, GridUnitType.Star) });
+
+                    var redSeg = new Border { Background = new SolidColorBrush(Color.FromRgb(239, 68, 68)), CornerRadius = new CornerRadius(2, 0, 0, 2) };
+                    var amberSeg = new Border { Background = new SolidColorBrush(Color.FromRgb(245, 158, 11)) };
+                    var greenSeg = new Border { Background = new SolidColorBrush(Color.FromRgb(34, 197, 94)), CornerRadius = new CornerRadius(0, 2, 2, 0) };
+                    Grid.SetColumn(redSeg, 0);
+                    Grid.SetColumn(amberSeg, 1);
+                    Grid.SetColumn(greenSeg, 2);
+                    zoneBar.Children.Add(redSeg);
+                    zoneBar.Children.Add(amberSeg);
+                    zoneBar.Children.Add(greenSeg);
+                    container.Children.Add(zoneBar);
+
+                    var labelsGrid = new Grid { Margin = new Thickness(2, 0, 2, 0) };
+                    labelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    labelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    labelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                    var l1 = new TextBlock { Text = "Heavy", FontSize = 10.5, Opacity = 0.75, Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113)) };
+                    var l2 = new TextBlock { Text = "Medium", FontSize = 10.5, Opacity = 0.75, HorizontalAlignment = HorizontalAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)) };
+                    var l3 = new TextBlock { Text = "High Quality", FontSize = 10.5, Opacity = 0.75, HorizontalAlignment = HorizontalAlignment.Right, Foreground = new SolidColorBrush(Color.FromRgb(74, 222, 128)) };
+                    Grid.SetColumn(l1, 0);
+                    Grid.SetColumn(l2, 1);
+                    Grid.SetColumn(l3, 2);
+                    labelsGrid.Children.Add(l1);
+                    labelsGrid.Children.Add(l2);
+                    labelsGrid.Children.Add(l3);
+                    container.Children.Add(labelsGrid);
+                }
+
                 _optionReaders[option.Id] = () => (int)Math.Round(slider.Value);
                 break;
             }
@@ -1010,8 +1119,35 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     Margin = new Thickness(0, 0, 0, 4),
                 });
                 var box = new TextBox { Text = ResolveInitialString(option) ?? string.Empty };
-                box.TextChanged += (_, _) => OnOptionChanged();
-                container.Children.Add(box);
+                if (!string.IsNullOrWhiteSpace(option.Description))
+                {
+                    var textHost = new Grid();
+                    var placeholder = new TextBlock
+                    {
+                        Text = option.Description,
+                        Opacity = 0.45,
+                        Margin = new Thickness(10, 0, 10, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        IsHitTestVisible = false,
+                        Visibility = string.IsNullOrEmpty(box.Text) ? Visibility.Visible : Visibility.Collapsed,
+                    };
+                    box.TextChanged += (_, _) =>
+                    {
+                        placeholder.Visibility = string.IsNullOrEmpty(box.Text) ? Visibility.Visible : Visibility.Collapsed;
+                        if (!_isSyncingPreset)
+                        {
+                            OnOptionChanged();
+                        }
+                    };
+                    textHost.Children.Add(box);
+                    textHost.Children.Add(placeholder);
+                    container.Children.Add(textHost);
+                }
+                else
+                {
+                    box.TextChanged += (_, _) => OnOptionChanged();
+                    container.Children.Add(box);
+                }
                 _textControls[option.Id] = box;
                 _optionReaders[option.Id] = () => box.Text;
                 break;
@@ -1483,7 +1619,12 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     var delta = result.SavedPercent >= 0
                         ? $"{result.SavedPercent:F1}% smaller"
                         : $"{Math.Abs(result.SavedPercent):F1}% larger";
-                    ShowSuccessAnimation($"Saved • {FormatBytes(result.OriginalBytes)} → {FormatBytes(result.OutputBytes)} ({delta})");
+                    var successMsg = $"Saved • {FormatBytes(result.OriginalBytes)} → {FormatBytes(result.OutputBytes)} ({delta})";
+                    if (!string.IsNullOrWhiteSpace(result.Notice))
+                    {
+                        successMsg += $" • {result.Notice}";
+                    }
+                    ShowSuccessAnimation(successMsg);
                 }
                 _saveButton.Content = "✓ Saved";
                 _openFolderButton.Visibility = Visibility.Visible;

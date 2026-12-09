@@ -652,4 +652,46 @@ public sealed class ImageAndPdfToolTests : IDisposable
             Assert.Equal((32u, 24u), (dec.PixelWidth, dec.PixelHeight));
         }
     }
+
+    [Fact]
+    public async Task ImageCompressTool_TargetSizeResize_ReportsDimensionNotice()
+    {
+        // Create a noisy 256x256 JPEG (>15 KB) and compress to a 3 KB target so downscaling triggers
+        var noisyPng = Path.Combine(_tempDir, "noisy.png");
+        var rng = new Random(42);
+        var pixels = new byte[4 * 256 * 256];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = (byte)rng.Next(256);
+            pixels[i + 1] = (byte)rng.Next(256);
+            pixels[i + 2] = (byte)rng.Next(256);
+            pixels[i + 3] = 255;
+        }
+
+        using (var bmp = SoftwareBitmap.CreateCopyFromBuffer(
+            pixels.AsBuffer(),
+            BitmapPixelFormat.Bgra8,
+            256,
+            256,
+            BitmapAlphaMode.Premultiplied))
+        {
+            await using var fs = new FileStream(noisyPng, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var ras = fs.AsRandomAccessStream();
+            var enc = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ras);
+            enc.SetSoftwareBitmap(bmp);
+            await enc.FlushAsync();
+        }
+
+        var compress = new ImageCompressTool();
+        var outPng = Path.Combine(_tempDir, "noisy_target.png");
+        var res = await compress.ExecuteAsync(noisyPng, outPng, new Dictionary<string, object?>
+        {
+            ["targetSizeValue"] = "3",
+            ["targetSizeUnit"] = "KB",
+        });
+
+        Assert.True(res.Success, res.ErrorMessage);
+        Assert.False(string.IsNullOrWhiteSpace(res.Notice));
+        Assert.Contains("Resized from 256×256 to", res.Notice, StringComparison.OrdinalIgnoreCase);
+    }
 }

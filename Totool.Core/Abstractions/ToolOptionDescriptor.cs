@@ -44,4 +44,7 @@ public sealed record ToolOptionDescriptor
 
     /// <summary>Dropdown choice selected automatically when the user drags the slider manually.</summary>
     public string? CustomChoiceName { get; init; }
+
+    /// <summary>When true on a Slider, displays industry-standard Red/Amber/Green quality zones.</summary>
+    public bool ShowQualityZones { get; init; }
 }
