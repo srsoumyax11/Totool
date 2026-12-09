@@ -627,8 +627,15 @@ internal sealed class ToolDialogWindow : Window, IDisposable
                     Maximum = option.Max,
                     TickFrequency = option.Step,
                     IsSnapToTickEnabled = true,
+                    IsMoveToPointEnabled = true,
                     Value = initial,
                 };
+
+                if (option.ShowQualityZones)
+                {
+                    slider.Template = CreateQualityZoneSliderTemplate();
+                    slider.Margin = new Thickness(0, 4, 0, 4);
+                }
 
                 slider.ValueChanged += (_, e) =>
                 {
@@ -670,22 +677,6 @@ internal sealed class ToolDialogWindow : Window, IDisposable
 
                 if (option.ShowQualityZones)
                 {
-                    var zoneBar = new Grid { Height = 4, Margin = new Thickness(4, 2, 4, 3) };
-                    zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(33, GridUnitType.Star) });
-                    zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(33, GridUnitType.Star) });
-                    zoneBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34, GridUnitType.Star) });
-
-                    var redSeg = new Border { Background = new SolidColorBrush(Color.FromRgb(239, 68, 68)), CornerRadius = new CornerRadius(2, 0, 0, 2) };
-                    var amberSeg = new Border { Background = new SolidColorBrush(Color.FromRgb(245, 158, 11)) };
-                    var greenSeg = new Border { Background = new SolidColorBrush(Color.FromRgb(34, 197, 94)), CornerRadius = new CornerRadius(0, 2, 2, 0) };
-                    Grid.SetColumn(redSeg, 0);
-                    Grid.SetColumn(amberSeg, 1);
-                    Grid.SetColumn(greenSeg, 2);
-                    zoneBar.Children.Add(redSeg);
-                    zoneBar.Children.Add(amberSeg);
-                    zoneBar.Children.Add(greenSeg);
-                    container.Children.Add(zoneBar);
-
                     var labelsGrid = new Grid { Margin = new Thickness(2, 0, 2, 0) };
                     labelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     labelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1117,6 +1108,51 @@ internal sealed class ToolDialogWindow : Window, IDisposable
         }
 
         return container;
+    }
+
+    private static ControlTemplate CreateQualityZoneSliderTemplate()
+    {
+        const string xaml = """
+            <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             TargetType="Slider">
+                <Grid VerticalAlignment="Center" MinHeight="22">
+                    <Border Height="6" CornerRadius="3" VerticalAlignment="Center" Margin="2,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#EF4444" Offset="0.00" />
+                                <GradientStop Color="#EF4444" Offset="0.32" />
+                                <GradientStop Color="#F59E0B" Offset="0.34" />
+                                <GradientStop Color="#F59E0B" Offset="0.65" />
+                                <GradientStop Color="#22C55E" Offset="0.67" />
+                                <GradientStop Color="#22C55E" Offset="1.00" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Track x:Name="PART_Track">
+                        <Track.DecreaseRepeatButton>
+                            <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" Opacity="0" Background="Transparent" />
+                        </Track.DecreaseRepeatButton>
+                        <Track.IncreaseRepeatButton>
+                            <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" Opacity="0" Background="Transparent" />
+                        </Track.IncreaseRepeatButton>
+                        <Track.Thumb>
+                            <Thumb Width="18" Height="18" Cursor="Hand">
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType="Thumb">
+                                        <Grid>
+                                            <Ellipse Fill="#F8FAFC" Stroke="#1E293B" StrokeThickness="2" />
+                                            <Ellipse Width="6" Height="6" Fill="#1E293B" />
+                                        </Grid>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Track.Thumb>
+                    </Track>
+                </Grid>
+            </ControlTemplate>
+            """;
+        return (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
     }
 
     protected override void OnClosed(EventArgs e)
