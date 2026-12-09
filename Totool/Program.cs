@@ -9,6 +9,13 @@ public class Program
     [MTAThread]
     public static void Main(string[] args)
     {
+        if (Array.Exists(args, a => a.Equals("--com-server", StringComparison.OrdinalIgnoreCase)
+            || a.Equals("-Embedding", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = ComServerHost.Run();
+            return;
+        }
+
         if (TryParseToolArgs(args, out var toolId, out var inputPaths))
         {
             Environment.ExitCode = UI.ToolDialogLauncher.Run(toolId, inputPaths);

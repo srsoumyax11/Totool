@@ -12,7 +12,7 @@
   <Identity
     Name="SoumyaRanjanSahoo.Totool"
     Publisher="CN=DD214846-8883-48DD-B6DD-3176476BBAA5"
-    Version="0.1.8.0" />
+    Version="0.1.9.0" />
 
   <Properties>
     <DisplayName>Totool</DisplayName>
@@ -45,9 +45,9 @@
       <Extensions>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="Totool Shell Extension">
-              <com:Class Id="7F4D8C10-2B3A-4E91-9A11-5E8C01A4B201" Path="Totool.ShellExtension.comhost.dll" ThreadingModel="STA" />
-            </com:SurrogateServer>
+            <com:ExeServer Executable="Totool.exe" Arguments="--com-server" DisplayName="Totool Shell Extension">
+              <com:Class Id="7F4D8C10-2B3A-4E91-9A11-5E8C01A4B201" />
+            </com:ExeServer>
           </com:ComServer>
         </com:Extension>
         <desktop4:Extension Category="windows.fileExplorerContextMenus">

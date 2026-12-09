@@ -2,6 +2,11 @@
 
 All notable changes to **Totool** are documented in this file.
 
+## [0.1.9] - 2026-12-09
+
+### Fixed
+- **Self-Contained Out-of-Process COM Shell Extension (`Totool` & `Package.appxmanifest`):** Switched Explorer `IExplorerCommand` registration from framework-dependent `comhost.dll` (`SurrogateServer`) to self-contained `<com:ExeServer>` (`Totool.exe --com-server`). Fixes the right-click context menu not appearing on clean Windows 10/11 PCs without `.NET 10` installed globally.
+
 ## [0.1.8] - 2026-12-04
 
 ### Added
