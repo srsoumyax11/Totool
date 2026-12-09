@@ -4,8 +4,13 @@ All notable changes to **Totool** are documented in this file.
 
 ## [0.1.9] - 2026-12-09
 
-### Fixed
+### Added
+- **Errors & Logs Tab (`Totool.Core` & `Totool`):** Added local SQLite error diagnostics (`ErrorLogStore` via `Microsoft.Data.Sqlite`, auto-pruned) and an **Errors & Logs** tab inside the Application Hub (`ManagementWindow`) with Refresh, Export, Clear, and Report Bug actions.
+
+### Fixed & Improved
 - **Self-Contained Out-of-Process COM Shell Extension (`Totool` & `Package.appxmanifest`):** Switched Explorer `IExplorerCommand` registration from framework-dependent `comhost.dll` (`SurrogateServer`) to self-contained `<com:ExeServer>` (`Totool.exe --com-server`). Fixes the right-click context menu not appearing on clean Windows 10/11 PCs without `.NET 10` installed globally.
+- **Faster Warm & Cold COM Startup (`Totool`):** Extended COM server idle timeout to 2 minutes (`120 s`) and enabled `<PublishReadyToRun>true</PublishReadyToRun>` in Release builds.
+- **Security & UI Consistency (`Totool.Core` & `Totool`):** Disabled DTD/external XML resolution in `SvgRasterizer` (`DtdProcessing.Prohibit`, `XmlResolver = null`) and updated compatibility notes and version fallback (`0.1.9`).
 
 ## [0.1.8] - 2026-12-04
 

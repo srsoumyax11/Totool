@@ -6,10 +6,10 @@ Thanks for your interest in contributing to **Totool**! Whether you want to fix 
 
 ## Project Structure
 
-- **`Totool.Core/`** — Platform-agnostic tool implementations (`ITool`, `IBatchTool`, `IToolPreview`, `IMetadataInspector`, `IChecksumInspector`), `ToolRegistry`, and `TotoolSettings`.
-- **`Totool.ShellExtension/`** — Windows File Explorer `IExplorerCommand` COM host (`Totool.ShellExtension.comhost.dll`).
-- **`Totool/`** — Fluent WPF UI (`ToolDialogWindow`, `ManagementWindow`), MSIX `Package.appxmanifest`, and assets.
-- **`Totool.Tests/`** — xUnit test suite covering core tools, helpers, and edge cases.
+- **`Totool.Core/`** — Platform-agnostic tool implementations (`ITool`, `IBatchTool`, `IToolPreview`, `IMetadataInspector`, `IChecksumInspector`), `ToolRegistry`, `TotoolSettings`, and `Diagnostics/ErrorLogStore` (local SQLite error log).
+- **`Totool.ShellExtension/`** — Windows File Explorer `IExplorerCommand` implementation (`TotoolExplorerCommand` & `TotoolSubCommand`), referenced directly by `Totool`.
+- **`Totool/`** — Fluent WPF UI (`ToolDialogWindow`, `ManagementWindow`), out-of-process COM server (`ComServerHost.cs` via `Totool.exe --com-server`), MSIX `Package.appxmanifest`, and assets.
+- **`Totool.Tests/`** — xUnit test suite covering core tools, diagnostics, helpers, and edge cases.
 
 ---
 
@@ -84,7 +84,7 @@ Add tests verifying normal execution and edge cases (missing files, invalid inpu
 ## Guidelines
 
 - **100% Offline & Private:** Never add network calls, analytics, or telemetry.
-- **Zero-Bloat Dependencies:** Prefer `.NET 10`, `Windows.Graphics.Imaging`, `Windows.Data.Pdf`, and `PDFsharp`. Please open an issue before introducing a new NuGet package.
+- **Zero-Bloat Dependencies:** Prefer `.NET 10` and existing dependencies (`Windows.Graphics.Imaging`, `Windows.Data.Pdf`, `Windows.Media.Ocr`, `PDFsharp`, `Svg`, `Microsoft.Data.Sqlite`). Please open an issue before introducing a new NuGet package.
 - **Safe File Writes:** Always write outputs with `ToolOptionHelper.WriteAtomicAsync` so **Overwrite original file** is crash-safe.
 
 ---
@@ -97,9 +97,8 @@ Add tests verifying normal execution and edge cases (missing files, invalid inpu
 # Run automated tests
 dotnet test Totool.Tests\Totool.Tests.csproj -c Release -p:Platform=x64
 
-# Build Shell Extension & App (x64)
-dotnet build Totool.ShellExtension\Totool.ShellExtension.csproj -c Release -p:Platform=x64 -p:RuntimeIdentifier=win-x64
-dotnet build Totool\Totool.csproj -c Release -p:Platform=x64 -p:RuntimeIdentifier=win-x64
+# Build Solution (Release x64)
+dotnet build Totool.sln -c Release -p:Platform=x64
 
 # Register locally for testing in File Explorer
 $manifest = "Totool\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\AppxManifest.xml"
@@ -111,7 +110,7 @@ Add-AppxPackage -Register $manifest
 ## Ideas for First Contributions
 
 Looking for something to build? Here are a few great starter tools:
-- **Image:** Add watermark, crop to aspect ratio, or SVG → PNG export
+- **Image:** Add watermark or crop to aspect ratio
 - **PDF:** Add page numbers, reorder/delete specific pages, or PDF → Text
 - **Text / Dev:** Base64 encode/decode, CSV ↔ JSON, or XML formatter
 - **Archive:** Create `.zip` from selected files or extract `.tar.gz`

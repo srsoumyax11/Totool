@@ -33,10 +33,10 @@ That creates two problems:
 **I asked myself:** *If the file is already on my PC and can be processed locally, why am I opening a browser at all? Why can't I just right-click the file and convert, compress, or merge it right there?*
 
 That's why I built **Totool**:
-- **Zero Uploads, 100% Offline:** Everything runs natively on your PC using Windows Imaging (`Windows.Graphics.Imaging`), `Windows.Data.Pdf`, and `PDFsharp`.
+- **Zero Uploads, 100% Offline:** Everything runs natively on your PC using Windows Imaging (`Windows.Graphics.Imaging`), `Windows.Data.Pdf`, `Windows.Media.Ocr`, `PDFsharp`, and `Svg`.
 - **Right Where You Work:** Right-click any file (or multi-select a batch) in File Explorer → **Totool** → done in seconds.
-- **No Menu Clutter:** Lives neatly inside a single **Totool** submenu, and you can toggle individual tools on or off from the Start Menu app.
-- **Self-Contained:** Ships as a single `.NET 10` MSIX package — no extra runtimes or dependencies required.
+- **No Menu Clutter:** Lives neatly inside a single **Totool** submenu, and you can toggle individual tools on or off from the **Application Hub** (Start Menu app).
+- **Self-Contained:** Ships as a single `.NET 10` MSIX package with an out-of-process COM host (`Totool.exe --com-server`) — no extra runtimes or dependencies required.
 
 ---
 
@@ -85,13 +85,23 @@ Prerequisites: **.NET 10 SDK** and **Windows 11 SDK (`10.0.26100.0`)** on Window
 git clone https://github.com/srsoumyax11/Totool.git
 cd Totool
 
-dotnet build Totool.ShellExtension\Totool.ShellExtension.csproj -c Release -p:Platform=x64 -p:RuntimeIdentifier=win-x64
-dotnet build Totool\Totool.csproj -c Release -p:Platform=x64 -p:RuntimeIdentifier=win-x64
+dotnet build Totool.sln -c Release -p:Platform=x64
 
 # Register locally for testing
 $manifest = "Totool\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\AppxManifest.xml"
 Add-AppxPackage -Register $manifest
 ```
+
+---
+
+## Application Hub (Start Menu App)
+
+Launch **Totool** from the Start Menu to open the Management Hub (`ManagementWindow`):
+
+- **Context Menu Tools** — Enable or disable individual utilities or entire categories, reset to defaults, and apply changes immediately on your next right-click.
+- **Errors & Logs** — Inspect local failures stored in an offline SQLite database (`%LocalAppData%\Totool\diagnostics.db`, auto-pruned), with **Refresh**, **Export**, **Clear**, and **Report Bug** actions.
+- **Notes & Compatibility** — Quick reference for supported formats (`11/11` everyday image groups, PDF, ZIP, JSON, OCR, Checksums) and Windows 10/11 integration details.
+- **About & Support** — Current version, manual **Check for Updates** (GitHub Releases API), Microsoft Store rating/share links, and bug reporting.
 
 ---
 
@@ -151,4 +161,4 @@ Free code signing provided by [SignPath.io](https://signpath.io/), using a certi
 
 ## Privacy Policy
 
-Totool processes all files 100% locally on your Windows device. It does not collect, store, transmit, or share any files, metadata, personal information, or usage telemetry. Only the optional **Check for Updates** button in the Management Panel contacts the public GitHub Releases API (`api.github.com`) to check the latest version tag.
+Totool processes all files 100% locally on your Windows device. It does not collect, transmit, or share any files, metadata, personal information, or usage telemetry. Error diagnostics shown in the **Errors & Logs** tab are stored strictly locally in `%LocalAppData%\Totool\diagnostics.db` (SQLite) and can be cleared at any time. Only the optional **Check for Updates** button in the Application Hub contacts the public GitHub Releases API (`api.github.com`) to check the latest version tag.
