@@ -44,6 +44,9 @@ That's why I built **Totool**:
 
 ### Image (Everyday + Dev/VFX/RAW: `PNG`, `JPEG`, `WebP`, `AVIF`, `JXL`, `APNG`, `QOI`, `HEIC/HEIF`, `ICO`, `SVG`, `BMP`, `TIFF`, `GIF`, `TGA`, `DDS`, `EXR`, `HDR`, `JP2`, `PSD/PSB`, `DNG/CR2/CR3/NEF/ARW/RAF/ORF/RW2/PEF`, `PPM/PGM/PBM`, `PCX`, `FITS`, `SGI`, `XBM/XPM`)
 > Full per-format capability matrix (Read/Write vs. Decode-Only protections and caveats): **[Supported Image Formats & Capabilities](docs/IMAGE_FORMATS.md)**
+
+> Review of UI accessibility, security, performance, and memory behavior: **[Application Audit](docs/APPLICATION_AUDIT.md)**
+
 - **Compress** — Quality presets, custom slider, **Target KB/MB size**, and a **Never-Grow Guard** so compressed files are never larger than the original.
 - **Resize** — Presets (`1080p`, `720p`, `50%`, `25%`), custom scale % (`10%–200%`), or custom width/height with live aspect-ratio lock.
 - **Convert Format** — Convert between `PNG`, `JPEG`, `WebP`, `AVIF`, `JXL`, `BMP`, `TIFF`, `GIF`, `TGA`, and `ICO` (with optional resolution scaling & SVG render size).
